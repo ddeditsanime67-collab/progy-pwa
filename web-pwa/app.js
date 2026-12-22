@@ -4,12 +4,13 @@
   const STORAGE_KEY = 'progy_pwa_state_v1';
   const APK_FILE = './progy-android.apk';
   const APK_FILENAME = 'Progy.apk';
-  const APK_SIZE_LABEL = '28 MB';
-  const APK_SHA256 = 'd536cdb3de9cb4e7e6fab657d213dc5835de83a2b933e62a4c7e68eef4d0edfb';
-  const DELIVERY_FEE = 30;
+  const APK_SIZE_LABEL = '35 MB';
+  const APK_SHA256 = '9592f2b01f9bf496b2ba7149160b970fd3f8d7a85e022d7d10fc436ce5e790e6';
+  const DELIVERY_FEE = 29;
+  const FREE_DELIVERY_THRESHOLD = 499;
   const GST_RATE = 0.05;
   const REFUND_RULE =
-    'Finished meals are NOT eligible for cashback. Refunds and returns apply only to unconsumed or partially unconsumed meals with photo proof and delivery-partner verification.';
+    'Physical returns and taste complaints are disabled. Refunds apply strictly to verifiable errors (Spilled Food, Missing Items, or Damaged Packaging) with mandatory photo proof and manual admin approval for a partial refund.';
 
   const KITCHEN_CLAUSES = [
     ['Clause 1 — Hygiene & Prep Standards', 'Fresh, safe preparation under clean conditions with accurate FSSAI batch IDs, prep timestamps, and verified holding temperature checks.'],
@@ -23,13 +24,11 @@
   ];
 
   const BROWSE_FILTERS = ['All', 'Top Rated', 'Fast Delivery', 'Daily Tiffin', 'Biryani', 'North Indian', 'South Indian', 'Healthy Bowls', 'Pure Veg', 'Fresh Vegetables'];
-  const PAYMENT_METHODS = ['UPI (Demo)', 'Card (Demo)', 'Cash on Delivery (Demo)'];
+  const PAYMENT_METHODS = ['UPI (Mock)', 'Card (Mock)', 'Cash on Delivery'];
   const DISPUTE_REASONS = [
-    'Food spoiled or sour smell',
-    'Undercooked or raw items',
-    'Tamper seal broken before arrival',
-    'Wrong or unsafe item delivered',
-    'Foreign object / hygiene issue',
+    'Spilled Food',
+    'Missing Items',
+    'Damaged Packaging',
   ];
 
   const DAILY_TEMPLATES = [
@@ -230,7 +229,8 @@
   const selectedAddress = () => data.addresses.find((a) => a.id === ui.selectedAddressId) || data.addresses[0];
   const cartSubtotal = () => ui.cart.reduce((s, c) => s + c.price * c.qty, 0);
   const cartGst = () => Math.round(cartSubtotal() * GST_RATE);
-  const cartTotal = () => (ui.cart.length ? cartSubtotal() + DELIVERY_FEE + cartGst() : 0);
+  const cartDeliveryFee = () => (ui.cart.length && cartSubtotal() < FREE_DELIVERY_THRESHOLD ? DELIVERY_FEE : 0);
+  const cartTotal = () => (ui.cart.length ? cartSubtotal() + cartDeliveryFee() + cartGst() : 0);
   const cartCount = () => ui.cart.reduce((s, c) => s + c.qty, 0);
   const unreadCount = () => data.notifications.filter((n) => !n.read && (n.roleTarget === 'ALL' || n.roleTarget === ui.role)).length;
 
@@ -340,8 +340,10 @@
           </select>
         </div>
         <div class="callout slate">
+          <div class="row-between" style="margin-bottom:4px;"><span class="chip emerald">✓ Fee Transparency</span><span class="chip blue">No Hidden Charges</span></div>
           <div class="row-between"><span>Subtotal</span><strong>₹${cartSubtotal()}</strong></div>
-          <div class="row-between"><span>Delivery & Seal Fee</span><strong>₹${DELIVERY_FEE}</strong></div>
+          <div class="row-between"><span>Packaging Fee</span><strong style="color:#059669;">₹0</strong></div>
+          <div class="row-between"><span>Delivery (Free above ₹${FREE_DELIVERY_THRESHOLD})</span><strong>${cartDeliveryFee() === 0 ? 'FREE' : '₹' + cartDeliveryFee()}</strong></div>
           <div class="row-between"><span>GST (5%)</span><strong>₹${cartGst()}</strong></div>
           <div class="divider"></div>
           <div class="row-between" style="font-size:15px;"><strong>To Pay</strong><strong style="color:var(--saffron-dark);">₹${cartTotal()}</strong></div>
@@ -1027,13 +1029,13 @@
       const o = data.orders.find((x) => x.id === m.id);
       inner = `
         <form class="stack" id="dispute-form" data-id="${esc(m.id)}">
-          <div class="row-between"><h3>Return / Quality Claim</h3><button type="button" class="pill-btn" data-act="close-modal">✕</button></div>
+          <div class="row-between"><h3>Strict Refund Request</h3><button type="button" class="pill-btn" data-act="close-modal">✕</button></div>
           <div class="callout crimson">${esc(REFUND_RULE)}</div>
-          <div><label class="field-label">Issue Reason</label><select name="reason">${DISPUTE_REASONS.map((r) => `<option>${esc(r)}</option>`).join('')}</select></div>
-          <div><label class="field-label">Upload Photo Proof</label><input type="file" accept="image/*" id="dispute-photo" /><img id="dispute-preview" class="thumb-preview" style="display:none;margin-top:8px;" alt="Preview" /></div>
-          <label class="row" style="cursor:pointer;"><input type="checkbox" name="unconsumed" required /> <span class="small">I confirm this meal has NOT been finished.</span></label>
-          <div class="muted">If confirmed by delivery partner, kitchen incurs 50% penalty (₹${o ? Math.round(o.total * 0.5) : 0}).</div>
-          <button class="btn crimson full" type="submit">Submit Claim</button>
+          <div><label class="field-label">Verifiable Issue Reason</label><select name="reason">${DISPUTE_REASONS.map((r) => `<option>${esc(r)}</option>`).join('')}</select></div>
+          <div><label class="field-label">Mandatory Photo Proof</label><input type="file" accept="image/*" id="dispute-photo" required /><img id="dispute-preview" class="thumb-preview" style="display:none;margin-top:8px;" alt="Preview" /></div>
+          <label class="row" style="cursor:pointer;"><input type="checkbox" name="unconsumed" required /> <span class="small">I understand physical returns & taste complaints are disabled and claims need manual admin approval.</span></label>
+          <div class="muted">If approved by the Company Owner/Admin, a partial refund is issued.</div>
+          <button class="btn crimson full" type="submit">Submit for Admin Review</button>
         </form>`;
     } else if (m.type === 'SEAL') {
       const o = data.orders.find((x) => x.id === m.id);
@@ -1139,7 +1141,7 @@
       const order = {
         id, kitchenId: k.id, kitchenName: k.name,
         items: ui.cart.map((c) => ({ name: c.name, qty: c.qty, price: c.price, opt: c.opt, isVeg: c.isVeg })),
-        subtotal: cartSubtotal(), deliveryFee: DELIVERY_FEE, gst: cartGst(), total: cartTotal(), orderType: 'INSTANT',
+        subtotal: cartSubtotal(), deliveryFee: cartDeliveryFee(), gst: cartGst(), total: cartTotal(), orderType: 'INSTANT',
         customerName: data.customerProfile.name, customerPhone: phone + ' (Demo)', paymentMethod: payment,
         pickupAddress: k.pickupAddress, dropOffAddress: fmtAddr(addr),
         status: 'PLACED', sealVerified: false, tamperSealCode: seal, deliveryPartnerId: null, deliveryPartnerName: null, etaMinutes: k.eta,

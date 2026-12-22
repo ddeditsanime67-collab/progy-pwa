@@ -1,0 +1,133 @@
+package com.example.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.WorkspacePremium
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.data.UserProfile
+import com.example.data.UserRole
+import com.example.ui.theme.*
+
+@Composable
+fun ProgyTopBar(
+  profile: UserProfile,
+  subtitle: String,
+  cartCount: Int = 0,
+  onCartClick: (() -> Unit)? = null,
+  onSignOut: () -> Unit,
+) {
+  val (roleBg, roleFg) = when (profile.parsedRole) {
+    UserRole.OWNER -> Saffron100 to Saffron700
+    UserRole.KITCHEN -> Emerald100 to Emerald600
+    UserRole.DELIVERY -> SkyInfoContainer to SkyInfo
+    UserRole.CUSTOMER -> Slate100 to Slate700
+  }
+
+  Surface(
+    color = PureWhite,
+    shadowElevation = 2.dp,
+    border = BorderStroke(0.5.dp, Slate200),
+    modifier = Modifier.fillMaxWidth(),
+  ) {
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .statusBarsPadding()
+        .padding(horizontal = 14.dp, vertical = 10.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      NavaratnaBrandMark(size = 36.dp)
+      Column(modifier = Modifier.weight(1f)) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          Text(
+            text = "Progy",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.ExtraBold,
+            color = Slate900,
+          )
+          StatusPill(
+            text = profile.parsedRole.label,
+            containerColor = roleBg,
+            contentColor = roleFg,
+          )
+        }
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          if (!profile.rank.isNullOrBlank()) {
+            Icon(Icons.Filled.WorkspacePremium, contentDescription = null, tint = Amber600, modifier = Modifier.size(13.dp))
+            Text(
+              text = profile.rank,
+              style = MaterialTheme.typography.labelMedium,
+              color = Amber600,
+              fontWeight = FontWeight.SemiBold,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+            Text("•", style = MaterialTheme.typography.labelMedium, color = Slate300)
+          }
+          Text(
+            text = subtitle,
+            style = MaterialTheme.typography.bodySmall,
+            color = Slate600,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+      }
+
+      if (onCartClick != null) {
+        BadgedBox(
+          badge = {
+            if (cartCount > 0) {
+              Badge(containerColor = Saffron600, contentColor = PureWhite) {
+                Text("$cartCount")
+              }
+            }
+          }
+        ) {
+          IconButton(onClick = onCartClick, modifier = Modifier.testTag("top_cart_button")) {
+            Icon(Icons.Filled.ShoppingCart, contentDescription = "Open cart", tint = Slate900)
+          }
+        }
+      }
+
+      IconButton(onClick = onSignOut, modifier = Modifier.testTag("top_sign_out_button")) {
+        Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Sign out", tint = Slate700)
+      }
+    }
+  }
+}
+
+@Composable
+fun RankChip(rank: String) {
+  Surface(
+    color = Amber100,
+    shape = RoundedCornerShape(50),
+  ) {
+    Row(
+      modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+      Icon(Icons.Filled.WorkspacePremium, contentDescription = null, tint = Amber600, modifier = Modifier.size(12.dp))
+      Text(rank, style = MaterialTheme.typography.labelSmall, color = Amber600, fontWeight = FontWeight.Bold)
+    }
+  }
+}

@@ -1,0 +1,555 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'dillipdalai8@gmail.com';
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-@\\.]+$');
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function userRole() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+    }
+
+    function hasRole(r) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && userRole() == r;
+    }
+
+    function isValidRole(r) {
+      return r in ['OWNER', 'CUSTOMER', 'KITCHEN', 'DELIVERY'];
+    }
+
+    function isValidPublicRole(r) {
+      return r in ['CUSTOMER', 'KITCHEN', 'DELIVERY'];
+    }
+
+    // ---- Validation Blueprints ----
+
+    function isValidUserProfile(data, targetUserId) {
+      return data.userId is string && data.userId == targetUserId
+        && data.email is string && data.email.size() <= 160
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 24
+        && isValidRole(data.role)
+        && (!('rank' in data) || (data.rank is string && data.rank.size() <= 60))
+        && (!('kitchenId' in data) || (data.kitchenId is string && data.kitchenId.size() <= 128))
+        && (!('preferredBudget' in data) || (data.preferredBudget is int && data.preferredBudget >= 50 && data.preferredBudget <= 50000))
+        && (!('dietaryPref' in data) || (data.dietaryPref is string && data.dietaryPref.size() <= 40))
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidStaffMember(data) {
+      return data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 80
+        && data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 24
+        && isValidPublicRole(data.role)
+        && data.rank is string && data.rank.size() >= 2 && data.rank.size() <= 60
+        && (!('kitchenId' in data) || (data.kitchenId is string && data.kitchenId.size() <= 128))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 240))
+        && data.active is bool
+        && data.hiredBy is string && data.hiredBy.size() <= 160
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAddress(data, ownerUid) {
+      return data.userId is string && data.userId == ownerUid
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 40
+        && data.street is string && data.street.size() >= 2 && data.street.size() <= 200
+        && (!('landmark' in data) || (data.landmark is string && data.landmark.size() <= 120))
+        && data.area is string && data.area.size() >= 2 && data.area.size() <= 100
+        && data.pinCode is string && data.pinCode.size() >= 4 && data.pinCode.size() <= 12
+        && data.latitude is number && data.latitude >= -90 && data.latitude <= 90
+        && data.longitude is number && data.longitude >= -180 && data.longitude <= 180
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidKitchen(data) {
+      return data.ownerUid is string && data.ownerUid.size() <= 128
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && data.ownerName is string && data.ownerName.size() >= 2 && data.ownerName.size() <= 80
+        && data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 24
+        && data.hygieneId is string && data.hygieneId.size() >= 3 && data.hygieneId.size() <= 60
+        && data.pickupAddress is string && data.pickupAddress.size() >= 4 && data.pickupAddress.size() <= 240
+        && data.area is string && data.area.size() >= 2 && data.area.size() <= 100
+        && data.pinCode is string && data.pinCode.size() >= 4 && data.pinCode.size() <= 12
+        && data.latitude is number && data.latitude >= -90 && data.latitude <= 90
+        && data.longitude is number && data.longitude >= -180 && data.longitude <= 180
+        && data.specialty is string && data.specialty.size() >= 2 && data.specialty.size() <= 120
+        && data.contractSigned is bool
+        && data.signature is string && data.signature.size() >= 2 && data.signature.size() <= 80
+        && data.rating is number && data.rating >= 0 && data.rating <= 5
+        && data.ratingCount is int && data.ratingCount >= 0 && data.ratingCount <= 1000000
+        && data.etaMinutes is int && data.etaMinutes >= 5 && data.etaMinutes <= 180
+        && data.active is bool
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMenuItem(data, pathKitchenId) {
+      return data.kitchenId is string && data.kitchenId == pathKitchenId
+        && data.ownerUid is string && data.ownerUid.size() <= 128
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && data.description is string && data.description.size() <= 320
+        && data.price is int && data.price >= 1 && data.price <= 50000
+        && data.veg is bool
+        && data.category is string && data.category.size() >= 2 && data.category.size() <= 60
+        && data.prepTimeMinutes is int && data.prepTimeMinutes >= 1 && data.prepTimeMinutes <= 240
+        && data.sourcedFrom is string && data.sourcedFrom.size() >= 2 && data.sourcedFrom.size() <= 180
+        && data.chefName is string && data.chefName.size() >= 2 && data.chefName.size() <= 80
+        && data.fssaiBatchId is string && data.fssaiBatchId.size() >= 2 && data.fssaiBatchId.size() <= 60
+        && data.available is bool
+        && (!('dailySpecial' in data) || data.dailySpecial is bool)
+        && (!('availableDate' in data) || (data.availableDate is string && data.availableDate.size() <= 30))
+        && (!('stockCount' in data) || (data.stockCount is int && data.stockCount >= 0 && data.stockCount <= 10000))
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidDeliveryPartner(data, pathPartnerId) {
+      return data.userId is string && data.userId == pathPartnerId
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 80
+        && data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 24
+        && data.vehicleType in ['Bike', 'Scooter', 'EV Cycle']
+        && data.licenseId is string && data.licenseId.size() >= 3 && data.licenseId.size() <= 60
+        && data.serviceArea is string && data.serviceArea.size() >= 2 && data.serviceArea.size() <= 120
+        && data.pinCode is string && data.pinCode.size() >= 4 && data.pinCode.size() <= 12
+        && data.contractSigned is bool
+        && data.signature is string && data.signature.size() >= 2 && data.signature.size() <= 80
+        && data.completedDeliveries is int && data.completedDeliveries >= 0 && data.completedDeliveries <= 1000000
+        && data.earnings is int && data.earnings >= 0 && data.earnings <= 100000000
+        && data.onTimeStreak is int && data.onTimeStreak >= 0 && data.onTimeStreak <= 100000
+        && data.active is bool
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidOrderStatus(s) {
+      return s in ['PLACED', 'ACCEPTED', 'PREPARING', 'QUALITY_CHECKED', 'READY_FOR_PICKUP', 'PICKED_UP', 'DELIVERED'];
+    }
+
+    function isValidOrder(data) {
+      return data.customerUid is string && data.customerUid.size() <= 128
+        && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 80
+        && data.customerPhone is string && data.customerPhone.size() >= 6 && data.customerPhone.size() <= 24
+        && data.kitchenId is string && isValidId(data.kitchenId)
+        && data.kitchenName is string && data.kitchenName.size() >= 2 && data.kitchenName.size() <= 100
+        && data.kitchenOwnerUid is string && data.kitchenOwnerUid.size() <= 128
+        && (!('deliveryPartnerUid' in data) || (data.deliveryPartnerUid is string && data.deliveryPartnerUid.size() <= 128))
+        && (!('deliveryPartnerName' in data) || (data.deliveryPartnerName is string && data.deliveryPartnerName.size() <= 80))
+        && data.itemNames is list && data.itemNames.size() >= 1 && data.itemNames.size() <= 30 && data.itemNames[0] is string
+        && data.itemsCount is int && data.itemsCount >= 1 && data.itemsCount <= 200
+        && data.subtotal is int && data.subtotal >= 1 && data.subtotal <= 500000
+        && data.deliveryFee is int && data.deliveryFee >= 0 && data.deliveryFee <= 5000
+        && data.gst is int && data.gst >= 0 && data.gst <= 100000
+        && data.total is int && data.total >= 1 && data.total <= 600000
+        && data.paymentMethod in ['UPI', 'Card', 'Cash on Delivery']
+        && data.pickupAddress is string && data.pickupAddress.size() <= 240
+        && data.dropOffAddress is string && data.dropOffAddress.size() <= 260
+        && data.dropOffPinCode is string && data.dropOffPinCode.size() <= 12
+        && data.dropOffLat is number && data.dropOffLat >= -90 && data.dropOffLat <= 90
+        && data.dropOffLng is number && data.dropOffLng >= -180 && data.dropOffLng <= 180
+        && data.distanceKm is number && data.distanceKm >= 0 && data.distanceKm <= 20000
+        && isValidOrderStatus(data.status)
+        && data.tamperSealCode is string && data.tamperSealCode.size() >= 3 && data.tamperSealCode.size() <= 30
+        && data.sealVerified is bool
+        && data.batchId is string && data.batchId.size() <= 60
+        && data.tempCheck is string && data.tempCheck.size() <= 100
+        && (!('foodRating' in data) || (data.foodRating is int && data.foodRating >= 1 && data.foodRating <= 5))
+        && (!('sealRating' in data) || (data.sealRating is int && data.sealRating >= 1 && data.sealRating <= 5))
+        && (!('speedRating' in data) || (data.speedRating is int && data.speedRating >= 1 && data.speedRating <= 5))
+        && (!('ratingComment' in data) || (data.ratingComment is string && data.ratingComment.size() <= 240))
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidDispute(data) {
+      return data.orderId is string && isValidId(data.orderId)
+        && data.customerUid is string && data.customerUid.size() <= 128
+        && data.kitchenId is string && isValidId(data.kitchenId)
+        && data.kitchenOwnerUid is string && data.kitchenOwnerUid.size() <= 128
+        && (!('deliveryPartnerUid' in data) || (data.deliveryPartnerUid is string && data.deliveryPartnerUid.size() <= 128))
+        && data.reason in ['Spilled Food', 'Missing Items', 'Damaged Packaging']
+        && (!('details' in data) || (data.details is string && data.details.size() <= 240))
+        && (!('proofImageBase64' in data) || (data.proofImageBase64 is string && data.proofImageBase64.size() <= 350000))
+        && data.unconsumedConfirmed is bool
+        && data.status in ['PENDING', 'VERIFIED_BREACH', 'REJECTED']
+        && data.penaltyAmount is int && data.penaltyAmount >= 0 && data.penaltyAmount <= 300000
+        && data.resolutionNote is string && data.resolutionNote.size() <= 260
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSubscription(data) {
+      return data.customerUid is string && data.customerUid.size() <= 128
+        && data.kitchenId is string && isValidId(data.kitchenId)
+        && data.kitchenName is string && data.kitchenName.size() <= 100
+        && data.kitchenOwnerUid is string && data.kitchenOwnerUid.size() <= 128
+        && data.planName is string && data.planName.size() >= 2 && data.planName.size() <= 100
+        && data.pricePerMeal is int && data.pricePerMeal >= 1 && data.pricePerMeal <= 10000
+        && data.mealType in ['Lunch', 'Dinner', 'Both']
+        && data.durationLabel in ['5-day', '14-day', '30-day']
+        && data.timeSlot is string && data.timeSlot.size() <= 60
+        && data.deliveryAddress is string && data.deliveryAddress.size() <= 260
+        && data.status in ['ACTIVE', 'PAUSED']
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidKitchenOrderUpdate(data, prev, changed) {
+      return prev.kitchenOwnerUid == request.auth.uid
+        && prev.status in ['PLACED', 'ACCEPTED', 'PREPARING', 'QUALITY_CHECKED']
+        && data.status in ['ACCEPTED', 'PREPARING', 'QUALITY_CHECKED', 'READY_FOR_PICKUP']
+        && data.batchId is string && data.batchId.size() <= 60
+        && data.tempCheck is string && data.tempCheck.size() <= 100
+        && data.tamperSealCode is string && data.tamperSealCode.size() >= 3 && data.tamperSealCode.size() <= 30
+        && changed.hasOnly(['status', 'batchId', 'tempCheck', 'tamperSealCode', 'updatedAt']);
+    }
+
+    function isValidDeliveryOrderUpdate(data, prev, changed) {
+      return prev.status in ['READY_FOR_PICKUP', 'PICKED_UP']
+        && (
+          (prev.status == 'READY_FOR_PICKUP'
+            && !('deliveryPartnerUid' in prev)
+            && data.deliveryPartnerUid == request.auth.uid
+            && data.deliveryPartnerName is string && data.deliveryPartnerName.size() <= 80
+            && data.status == 'READY_FOR_PICKUP'
+            && changed.hasOnly(['deliveryPartnerUid', 'deliveryPartnerName', 'updatedAt']))
+          || (prev.status == 'READY_FOR_PICKUP'
+            && 'deliveryPartnerUid' in prev && prev.deliveryPartnerUid == request.auth.uid
+            && data.status == 'PICKED_UP'
+            && data.sealVerified == true
+            && changed.hasOnly(['status', 'sealVerified', 'updatedAt']))
+          || (prev.status == 'PICKED_UP'
+            && 'deliveryPartnerUid' in prev && prev.deliveryPartnerUid == request.auth.uid
+            && data.status == 'DELIVERED'
+            && changed.hasOnly(['status', 'updatedAt']))
+        );
+    }
+
+    function isValidCustomerRatingUpdate(data, prev, changed) {
+      return prev.customerUid == request.auth.uid
+        && prev.status == 'DELIVERED'
+        && (!('foodRating' in data) || (data.foodRating is int && data.foodRating >= 1 && data.foodRating <= 5))
+        && (!('sealRating' in data) || (data.sealRating is int && data.sealRating >= 1 && data.sealRating <= 5))
+        && (!('speedRating' in data) || (data.speedRating is int && data.speedRating >= 1 && data.speedRating <= 5))
+        && (!('ratingComment' in data) || (data.ratingComment is string && data.ratingComment.size() <= 240))
+        && changed.hasOnly(['foodRating', 'sealRating', 'speedRating', 'ratingComment', 'updatedAt']);
+    }
+
+    function canUpdateOrder(role, data, prev) {
+      let changed = data.diff(prev).affectedKeys();
+      return (role == 'KITCHEN' && isValidKitchenOrderUpdate(data, prev, changed))
+        || (role == 'DELIVERY' && isValidDeliveryOrderUpdate(data, prev, changed))
+        || (role == 'CUSTOMER' && isValidCustomerRatingUpdate(data, prev, changed));
+    }
+
+    // ---- 1. User Role Profiles (Immutable for non-owners; Owner can promote/rank) ----
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isOwner());
+      allow list: if isOwner();
+
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && (
+          (isOwner() && incoming().role == 'OWNER')
+          || (isValidPublicRole(incoming().role))
+        )
+        && incoming().keys().hasAll(['userId', 'email', 'displayName', 'phone', 'role', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['userId', 'email', 'displayName', 'phone', 'role', 'rank', 'kitchenId', 'preferredBudget', 'dietaryPref', 'createdAt', 'updatedAt'])
+        && isValidUserProfile(incoming(), userId);
+
+      // Non-owners can NEVER change their role or rank; Owner can manage roles, ranks, & kitchen assignments
+      allow update: if isSignedIn()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && (
+          (isOwner()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'role', 'rank', 'kitchenId', 'preferredBudget', 'dietaryPref', 'updatedAt']))
+          || (request.auth.uid == userId
+            && incoming().role == existing().role
+            && (!('rank' in incoming()) ? !('rank' in existing()) : ('rank' in existing() && incoming().rank == existing().rank))
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'kitchenId', 'preferredBudget', 'dietaryPref', 'updatedAt']))
+        );
+
+      allow delete: if false;
+
+      match /addresses/{addressId} {
+        allow get: if isSignedIn() && isValidId(addressId) && (request.auth.uid == userId || isOwner());
+        allow list: if isSignedIn() && (request.auth.uid == userId || isOwner());
+
+        allow create: if isSignedIn()
+          && isValidId(addressId)
+          && request.auth.uid == userId
+          && incoming().keys().hasAll(['userId', 'label', 'street', 'area', 'pinCode', 'latitude', 'longitude', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['userId', 'label', 'street', 'landmark', 'area', 'pinCode', 'latitude', 'longitude', 'createdAt', 'updatedAt'])
+          && isValidAddress(incoming(), userId);
+
+        allow update: if isSignedIn()
+          && isValidId(addressId)
+          && request.auth.uid == userId
+          && isValidAddress(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'street', 'landmark', 'area', 'pinCode', 'latitude', 'longitude', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(addressId) && request.auth.uid == userId;
+      }
+    }
+
+    // ---- 1b. Owner-Managed Staff Hiring Roster & Ranks ----
+    match /staff/{staffId} {
+      allow get: if isOwner()
+        || (isSignedIn() && request.auth.token.email_verified == true && request.auth.token.email == staffId);
+      allow list: if isOwner();
+
+      allow create: if isOwner()
+        && isValidId(staffId)
+        && incoming().keys().hasAll(['email', 'fullName', 'phone', 'role', 'rank', 'active', 'hiredBy', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['email', 'fullName', 'phone', 'role', 'rank', 'kitchenId', 'notes', 'active', 'hiredBy', 'createdAt', 'updatedAt'])
+        && isValidStaffMember(incoming());
+
+      allow update: if isOwner()
+        && isValidId(staffId)
+        && isValidStaffMember(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'phone', 'role', 'rank', 'kitchenId', 'notes', 'active', 'updatedAt']);
+
+      allow delete: if isOwner() && isValidId(staffId);
+    }
+
+    // ---- 2. Company Cloud Kitchens & Menus ----
+    match /kitchens/{kitchenId} {
+      allow get: if isSignedIn() && isValidId(kitchenId);
+      allow list: if isSignedIn();
+
+      allow create: if (hasRole('KITCHEN') || isOwner())
+        && isValidId(kitchenId)
+        && (isOwner() || incoming().ownerUid == request.auth.uid)
+        && incoming().keys().hasAll(['ownerUid', 'name', 'ownerName', 'phone', 'hygieneId', 'pickupAddress', 'area', 'pinCode', 'latitude', 'longitude', 'specialty', 'contractSigned', 'signature', 'rating', 'ratingCount', 'etaMinutes', 'active', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['ownerUid', 'name', 'ownerName', 'phone', 'hygieneId', 'pickupAddress', 'area', 'pinCode', 'latitude', 'longitude', 'specialty', 'contractSigned', 'signature', 'rating', 'ratingCount', 'etaMinutes', 'active', 'createdAt', 'updatedAt'])
+        && isValidKitchen(incoming());
+
+      allow update: if isSignedIn()
+        && isValidId(kitchenId)
+        && isValidKitchen(incoming())
+        && incoming().createdAt == existing().createdAt
+        && (
+          isOwner()
+          || (hasRole('KITCHEN') && existing().ownerUid == request.auth.uid
+            && incoming().ownerUid == existing().ownerUid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'ownerName', 'phone', 'hygieneId', 'pickupAddress', 'area', 'pinCode', 'latitude', 'longitude', 'specialty', 'contractSigned', 'signature', 'etaMinutes', 'active', 'updatedAt']))
+          || (hasRole('CUSTOMER')
+            && incoming().ownerUid == existing().ownerUid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'ratingCount', 'updatedAt']))
+        );
+
+      allow delete: if isValidId(kitchenId) && (isOwner() || (hasRole('KITCHEN') && existing().ownerUid == request.auth.uid));
+
+      match /menuItems/{itemId} {
+        allow get: if isSignedIn() && isValidId(itemId);
+        allow list: if isSignedIn();
+
+        allow create: if (hasRole('KITCHEN') || isOwner())
+          && isValidId(itemId)
+          && exists(/databases/$(database)/documents/kitchens/$(kitchenId))
+          && (isOwner() || (incoming().ownerUid == request.auth.uid && get(/databases/$(database)/documents/kitchens/$(kitchenId)).data.ownerUid == request.auth.uid))
+          && incoming().keys().hasAll(['kitchenId', 'ownerUid', 'name', 'description', 'price', 'veg', 'category', 'prepTimeMinutes', 'sourcedFrom', 'chefName', 'fssaiBatchId', 'available', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['kitchenId', 'ownerUid', 'name', 'description', 'price', 'veg', 'category', 'prepTimeMinutes', 'sourcedFrom', 'chefName', 'fssaiBatchId', 'available', 'dailySpecial', 'availableDate', 'stockCount', 'createdAt', 'updatedAt'])
+          && isValidMenuItem(incoming(), kitchenId);
+
+        allow update: if (hasRole('KITCHEN') || isOwner())
+          && isValidId(itemId)
+          && (isOwner() || existing().ownerUid == request.auth.uid)
+          && isValidMenuItem(incoming(), kitchenId)
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().kitchenId == existing().kitchenId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'price', 'veg', 'category', 'prepTimeMinutes', 'sourcedFrom', 'chefName', 'fssaiBatchId', 'available', 'dailySpecial', 'availableDate', 'stockCount', 'updatedAt']);
+
+        allow delete: if isValidId(itemId) && (isOwner() || (hasRole('KITCHEN') && existing().ownerUid == request.auth.uid));
+      }
+    }
+
+    // ---- 3. Delivery Partners (Owner + Self Only PII) ----
+    match /deliveryPartners/{partnerId} {
+      allow get: if isSignedIn() && isValidId(partnerId) && (request.auth.uid == partnerId || isOwner());
+      allow list: if isOwner();
+
+      allow create: if hasRole('DELIVERY')
+        && isValidId(partnerId)
+        && request.auth.uid == partnerId
+        && incoming().keys().hasAll(['userId', 'fullName', 'phone', 'vehicleType', 'licenseId', 'serviceArea', 'pinCode', 'contractSigned', 'signature', 'completedDeliveries', 'earnings', 'onTimeStreak', 'active', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['userId', 'fullName', 'phone', 'vehicleType', 'licenseId', 'serviceArea', 'pinCode', 'contractSigned', 'signature', 'completedDeliveries', 'earnings', 'onTimeStreak', 'active', 'createdAt', 'updatedAt'])
+        && isValidDeliveryPartner(incoming(), partnerId);
+
+      allow update: if isSignedIn()
+        && isValidId(partnerId)
+        && (isOwner() || (hasRole('DELIVERY') && request.auth.uid == partnerId))
+        && isValidDeliveryPartner(incoming(), partnerId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'phone', 'vehicleType', 'licenseId', 'serviceArea', 'pinCode', 'contractSigned', 'signature', 'completedDeliveries', 'earnings', 'onTimeStreak', 'active', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    // ---- 4. Orders (Strict Role-Partitioned Read/List/Update!) ----
+    match /orders/{orderId} {
+      allow get: if isSignedIn() && isValidId(orderId) && (
+        isOwner()
+        || existing().customerUid == request.auth.uid
+        || existing().kitchenOwnerUid == request.auth.uid
+        || ('deliveryPartnerUid' in existing() && existing().deliveryPartnerUid == request.auth.uid)
+        || (existing().status == 'READY_FOR_PICKUP' && hasRole('DELIVERY'))
+      );
+
+      allow list: if isSignedIn() && (
+        isOwner()
+        || existing().customerUid == request.auth.uid
+        || existing().kitchenOwnerUid == request.auth.uid
+        || ('deliveryPartnerUid' in existing() && existing().deliveryPartnerUid == request.auth.uid)
+        || (existing().status == 'READY_FOR_PICKUP' && hasRole('DELIVERY'))
+      );
+
+      allow create: if hasRole('CUSTOMER')
+        && isValidId(orderId)
+        && incoming().customerUid == request.auth.uid
+        && incoming().status == 'PLACED'
+        && incoming().sealVerified == false
+        && exists(/databases/$(database)/documents/kitchens/$(incoming().kitchenId))
+        && get(/databases/$(database)/documents/kitchens/$(incoming().kitchenId)).data.ownerUid == incoming().kitchenOwnerUid
+        && incoming().keys().hasAll(['customerUid', 'customerName', 'customerPhone', 'kitchenId', 'kitchenName', 'kitchenOwnerUid', 'itemNames', 'itemsCount', 'subtotal', 'deliveryFee', 'gst', 'total', 'paymentMethod', 'pickupAddress', 'dropOffAddress', 'dropOffPinCode', 'dropOffLat', 'dropOffLng', 'distanceKm', 'status', 'tamperSealCode', 'sealVerified', 'batchId', 'tempCheck', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['customerUid', 'customerName', 'customerPhone', 'kitchenId', 'kitchenName', 'kitchenOwnerUid', 'deliveryPartnerUid', 'deliveryPartnerName', 'itemNames', 'itemsCount', 'subtotal', 'deliveryFee', 'gst', 'total', 'paymentMethod', 'pickupAddress', 'dropOffAddress', 'dropOffPinCode', 'dropOffLat', 'dropOffLng', 'distanceKm', 'status', 'tamperSealCode', 'sealVerified', 'batchId', 'tempCheck', 'foodRating', 'sealRating', 'speedRating', 'ratingComment', 'createdAt', 'updatedAt'])
+        && isValidOrder(incoming());
+
+      allow update: if isSignedIn()
+        && isValidId(orderId)
+        && isValidTimestamp(incoming().updatedAt)
+        && incoming().customerUid == existing().customerUid
+        && incoming().kitchenId == existing().kitchenId
+        && incoming().kitchenOwnerUid == existing().kitchenOwnerUid
+        && incoming().createdAt == existing().createdAt
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && canUpdateOrder(userRole(), incoming(), existing());
+
+      allow delete: if false;
+    }
+
+    // ---- 5. Disputes (Quality Return Claims & 50% Penalty Ledger) ----
+    match /disputes/{disputeId} {
+      allow get: if isSignedIn() && isValidId(disputeId) && (
+        isOwner()
+        || existing().customerUid == request.auth.uid
+        || existing().kitchenOwnerUid == request.auth.uid
+        || ('deliveryPartnerUid' in existing() && existing().deliveryPartnerUid == request.auth.uid)
+        || (existing().status == 'PENDING' && hasRole('DELIVERY'))
+      );
+
+      allow list: if isSignedIn() && (
+        isOwner()
+        || existing().customerUid == request.auth.uid
+        || existing().kitchenOwnerUid == request.auth.uid
+        || ('deliveryPartnerUid' in existing() && existing().deliveryPartnerUid == request.auth.uid)
+        || (existing().status == 'PENDING' && hasRole('DELIVERY'))
+      );
+
+      allow create: if hasRole('CUSTOMER')
+        && isValidId(disputeId)
+        && incoming().customerUid == request.auth.uid
+        && incoming().status == 'PENDING'
+        && incoming().unconsumedConfirmed == true
+        && incoming().proofImageBase64 is string
+        && incoming().proofImageBase64.size() >= 16
+        && exists(/databases/$(database)/documents/orders/$(incoming().orderId))
+        && get(/databases/$(database)/documents/orders/$(incoming().orderId)).data.customerUid == request.auth.uid
+        && get(/databases/$(database)/documents/orders/$(incoming().orderId)).data.status == 'DELIVERED'
+        && incoming().keys().hasAll(['orderId', 'customerUid', 'kitchenId', 'kitchenOwnerUid', 'reason', 'proofImageBase64', 'unconsumedConfirmed', 'status', 'penaltyAmount', 'resolutionNote', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['orderId', 'customerUid', 'kitchenId', 'kitchenOwnerUid', 'deliveryPartnerUid', 'reason', 'details', 'proofImageBase64', 'unconsumedConfirmed', 'status', 'penaltyAmount', 'resolutionNote', 'createdAt', 'updatedAt'])
+        && isValidDispute(incoming());
+
+      allow update: if isOwner()
+        && isValidId(disputeId)
+        && existing().status == 'PENDING'
+        && isValidDispute(incoming())
+        && incoming().status in ['VERIFIED_BREACH', 'REJECTED']
+        && incoming().orderId == existing().orderId
+        && incoming().customerUid == existing().customerUid
+        && incoming().kitchenId == existing().kitchenId
+        && incoming().kitchenOwnerUid == existing().kitchenOwnerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'deliveryPartnerUid', 'penaltyAmount', 'resolutionNote', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    // ---- 6. Daily Meal Subscriptions ----
+    match /subscriptions/{subId} {
+      allow get: if isSignedIn() && isValidId(subId) && (
+        isOwner()
+        || existing().customerUid == request.auth.uid
+        || existing().kitchenOwnerUid == request.auth.uid
+      );
+
+      allow list: if isSignedIn() && (
+        isOwner()
+        || existing().customerUid == request.auth.uid
+        || existing().kitchenOwnerUid == request.auth.uid
+      );
+
+      allow create: if hasRole('CUSTOMER')
+        && isValidId(subId)
+        && incoming().customerUid == request.auth.uid
+        && incoming().status == 'ACTIVE'
+        && exists(/databases/$(database)/documents/kitchens/$(incoming().kitchenId))
+        && get(/databases/$(database)/documents/kitchens/$(incoming().kitchenId)).data.ownerUid == incoming().kitchenOwnerUid
+        && incoming().keys().hasAll(['customerUid', 'kitchenId', 'kitchenName', 'kitchenOwnerUid', 'planName', 'pricePerMeal', 'mealType', 'durationLabel', 'timeSlot', 'deliveryAddress', 'status', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['customerUid', 'kitchenId', 'kitchenName', 'kitchenOwnerUid', 'planName', 'pricePerMeal', 'mealType', 'durationLabel', 'timeSlot', 'deliveryAddress', 'status', 'createdAt', 'updatedAt'])
+        && isValidSubscription(incoming());
+
+      allow update: if isSignedIn()
+        && isValidId(subId)
+        && (isOwner() || existing().customerUid == request.auth.uid)
+        && isValidSubscription(incoming())
+        && incoming().customerUid == existing().customerUid
+        && incoming().kitchenId == existing().kitchenId
+        && incoming().kitchenOwnerUid == existing().kitchenOwnerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if false;
+    }
+  }
+}

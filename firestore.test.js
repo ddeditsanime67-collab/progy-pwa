@@ -1,0 +1,488 @@
+const {
+  initializeTestEnvironment,
+  assertSucceeds,
+  assertFails,
+} = require('@firebase/rules-unit-testing');
+const { test, before, after, beforeEach } = require('node:test');
+const fs = require('node:fs');
+
+const PROJECT_ID = process.env.GCP_PROJECT || 'demo-no-project';
+const [emulatorHost, emulatorPortStr] = (
+  process.env.FIRESTORE_EMULATOR_HOST || '127.0.0.1:8085'
+).split(':');
+const emulatorPort = parseInt(emulatorPortStr, 10);
+const OWNER_EMAIL = 'dillipdalai8@gmail.com';
+
+let testEnv;
+
+function pastDate(offsetMs = 2000) {
+  return new Date(Date.now() - offsetMs);
+}
+
+function futureDate() {
+  return new Date(Date.now() + 3600_000);
+}
+
+async function seedUsersAndEntities() {
+  const now = pastDate(5000);
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.doc('users/owner1').set({
+      userId: 'owner1',
+      email: OWNER_EMAIL,
+      displayName: 'Dillip Dalai',
+      phone: '9800000001',
+      role: 'OWNER',
+      rank: 'Founder & Owner',
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.doc('users/cust1').set({
+      userId: 'cust1',
+      email: 'cust1@example.com',
+      displayName: 'Aarav Sharma',
+      phone: '9876543210',
+      role: 'CUSTOMER',
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.doc('users/cust2').set({
+      userId: 'cust2',
+      email: 'cust2@example.com',
+      displayName: 'Priya Nair',
+      phone: '9876500000',
+      role: 'CUSTOMER',
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.doc('users/kitchen1').set({
+      userId: 'kitchen1',
+      email: 'kitchen1@example.com',
+      displayName: 'Spice Hub Owner',
+      phone: '9811122233',
+      role: 'KITCHEN',
+      rank: 'Head Chef',
+      kitchenId: 'k1',
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.doc('users/driver1').set({
+      userId: 'driver1',
+      email: 'driver1@example.com',
+      displayName: 'Rohan Rider',
+      phone: '9822233344',
+      role: 'DELIVERY',
+      rank: 'Senior Rider',
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.doc('kitchens/k1').set({
+      ownerUid: 'kitchen1',
+      name: 'Progy Indiranagar Kitchen',
+      ownerName: 'Chef Meera',
+      phone: '9811122233',
+      hygieneId: 'FSSAI-123456',
+      pickupAddress: '12 100 Feet Road, Indiranagar',
+      area: 'Indiranagar',
+      pinCode: '560038',
+      latitude: 12.9716,
+      longitude: 77.6412,
+      specialty: 'North Indian Tiffins & Biryani',
+      contractSigned: true,
+      signature: 'Chef Meera',
+      rating: 4.5,
+      ratingCount: 10,
+      etaMinutes: 25,
+      active: true,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.doc('kitchens/k1/menuItems/m1').set({
+      kitchenId: 'k1',
+      ownerUid: 'kitchen1',
+      name: 'Hyderabadi Veg Dum Biryani',
+      description: 'Slow-cooked saffron basmati rice with raita',
+      price: 220,
+      veg: true,
+      category: 'Biryani',
+      prepTimeMinutes: 20,
+      sourcedFrom: 'Organic Mandya Farms',
+      chefName: 'Chef Meera',
+      fssaiBatchId: 'BATCH-101',
+      available: true,
+      dailySpecial: true,
+      availableDate: '2026-12-22',
+      stockCount: 25,
+      createdAt: now,
+      updatedAt: now,
+    });
+  });
+}
+
+before(async () => {
+  testEnv = await initializeTestEnvironment({
+    projectId: PROJECT_ID,
+    firestore: {
+      rules: fs.readFileSync('./firestore.rules', 'utf8'),
+      host: emulatorHost,
+      port: emulatorPort,
+    },
+  });
+});
+
+after(async () => {
+  if (testEnv) await testEnv.cleanup();
+});
+
+beforeEach(async () => {
+  if (testEnv) {
+    await testEnv.clearFirestore();
+    await seedUsersAndEntities();
+  }
+});
+
+test('denies unauthenticated access across collections', async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  await assertFails(unauthDb.doc('users/cust1').get());
+  await assertFails(unauthDb.doc('staff/kitchen1@example.com').get());
+  await assertFails(unauthDb.doc('kitchens/k1').get());
+  await assertFails(unauthDb.collection('kitchens').get());
+  await assertFails(unauthDb.doc('orders/o1').get());
+});
+
+test('owner email can hire staff, assign ranks, list users, and promote roles', async () => {
+  const ownerDb = testEnv.authenticatedContext('owner1', {
+    email: OWNER_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const custDb = testEnv.authenticatedContext('cust1', {
+    email: 'cust1@example.com',
+    email_verified: true,
+  }).firestore();
+  const hiredDb = testEnv.authenticatedContext('newchef', {
+    email: 'newchef@example.com',
+    email_verified: true,
+  }).firestore();
+  const now = pastDate();
+
+  // Owner hires a new chef
+  await assertSucceeds(
+    ownerDb.doc('staff/newchef@example.com').set({
+      email: 'newchef@example.com',
+      fullName: 'Vikram Singh',
+      phone: '9911223344',
+      role: 'KITCHEN',
+      rank: 'Sous Chef',
+      kitchenId: 'k1',
+      notes: 'Morning tiffin shift',
+      active: true,
+      hiredBy: OWNER_EMAIL,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Owner lists staff and all users
+  await assertSucceeds(ownerDb.collection('staff').get());
+  await assertSucceeds(ownerDb.collection('users').get());
+
+  // Hired employee can read ONLY their own staff record
+  await assertSucceeds(hiredDb.doc('staff/newchef@example.com').get());
+  await assertFails(hiredDb.collection('staff').get());
+  await assertFails(custDb.doc('staff/newchef@example.com').get());
+
+  // Customer cannot hire or self-escalate to OWNER or KITCHEN
+  await assertFails(
+    custDb.doc('staff/hacker@example.com').set({
+      email: 'hacker@example.com',
+      fullName: 'Hacker',
+      phone: '9999999999',
+      role: 'KITCHEN',
+      rank: 'Boss',
+      active: true,
+      hiredBy: 'cust1@example.com',
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    custDb.doc('users/cust1').update({ role: 'OWNER', updatedAt: pastDate() })
+  );
+  await assertFails(
+    custDb.doc('users/cust1').update({ role: 'KITCHEN', updatedAt: pastDate() })
+  );
+  await assertFails(
+    custDb.doc('users/cust1').update({ rank: 'Fake Boss', updatedAt: pastDate() })
+  );
+
+  // Non-owner cannot register directly as OWNER
+  const impostor = testEnv.authenticatedContext('imp1', {
+    email: 'notowner@example.com',
+    email_verified: true,
+  }).firestore();
+  await assertFails(
+    impostor.doc('users/imp1').set({
+      userId: 'imp1',
+      email: 'notowner@example.com',
+      displayName: 'Impostor',
+      phone: '9999999999',
+      role: 'OWNER',
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Owner promotes cust1 to DELIVERY with rank Senior Rider
+  await assertSucceeds(
+    ownerDb.doc('users/cust1').update({
+      role: 'DELIVERY',
+      rank: 'Senior Rider',
+      updatedAt: pastDate(),
+    })
+  );
+
+  // Rejects future timestamp
+  await assertFails(
+    ownerDb.doc('staff/future@example.com').set({
+      email: 'future@example.com',
+      fullName: 'Future Person',
+      phone: '9911223344',
+      role: 'DELIVERY',
+      rank: 'Trainee',
+      active: true,
+      hiredBy: OWNER_EMAIL,
+      createdAt: futureDate(),
+      updatedAt: futureDate(),
+    })
+  );
+});
+
+test('kitchen daily food add, menu update, stock count, and customer read', async () => {
+  const kitchen1 = testEnv.authenticatedContext('kitchen1', {
+    email: 'kitchen1@example.com',
+    email_verified: true,
+  }).firestore();
+  const cust1 = testEnv.authenticatedContext('cust1', {
+    email: 'cust1@example.com',
+    email_verified: true,
+  }).firestore();
+  const ownerDb = testEnv.authenticatedContext('owner1', {
+    email: OWNER_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const now = pastDate();
+
+  // Kitchen adds a daily special with stock count
+  await assertSucceeds(
+    kitchen1.doc('kitchens/k1/menuItems/m2').set({
+      kitchenId: 'k1',
+      ownerUid: 'kitchen1',
+      name: 'Tuesday Rajma Chawal Bowl',
+      description: 'Fresh Punjabi rajma with steamed basmati rice',
+      price: 179,
+      veg: true,
+      category: 'Daily Special',
+      prepTimeMinutes: 15,
+      sourcedFrom: 'Organic Punjab Farm Co-op',
+      chefName: 'Chef Meera',
+      fssaiBatchId: 'BATCH-DEC22',
+      available: true,
+      dailySpecial: true,
+      availableDate: '2026-12-22',
+      stockCount: 40,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Kitchen updates menu item price & stock
+  await assertSucceeds(
+    kitchen1.doc('kitchens/k1/menuItems/m2').update({
+      price: 189,
+      stockCount: 30,
+      dailySpecial: true,
+      updatedAt: pastDate(),
+    })
+  );
+
+  // Owner can also update any kitchen's menu item
+  await assertSucceeds(
+    ownerDb.doc('kitchens/k1/menuItems/m2').update({
+      available: false,
+      updatedAt: pastDate(),
+    })
+  );
+
+  // Customer can read menu, cannot edit menu
+  await assertSucceeds(cust1.collection('kitchens/k1/menuItems').get());
+  await assertFails(
+    cust1.doc('kitchens/k1/menuItems/m2').update({ price: 1, updatedAt: pastDate() })
+  );
+});
+
+test('full order lifecycle: place -> kitchen seal -> delivery pickup/deliver -> rate -> dispute', async () => {
+  const cust1 = testEnv.authenticatedContext('cust1', { email: 'cust1@example.com', email_verified: true }).firestore();
+  const cust2 = testEnv.authenticatedContext('cust2', { email: 'cust2@example.com', email_verified: true }).firestore();
+  const kitchen1 = testEnv.authenticatedContext('kitchen1', { email: 'kitchen1@example.com', email_verified: true }).firestore();
+  const driver1 = testEnv.authenticatedContext('driver1', { email: 'driver1@example.com', email_verified: true }).firestore();
+  const ownerDb = testEnv.authenticatedContext('owner1', { email: OWNER_EMAIL, email_verified: true }).firestore();
+  const now = pastDate();
+
+  const orderPayload = {
+    customerUid: 'cust1',
+    customerName: 'Aarav Sharma',
+    customerPhone: '9876543210',
+    kitchenId: 'k1',
+    kitchenName: 'Progy Indiranagar Kitchen',
+    kitchenOwnerUid: 'kitchen1',
+    itemNames: ['Hyderabadi Veg Dum Biryani x1'],
+    itemsCount: 1,
+    subtotal: 220,
+    deliveryFee: 29,
+    gst: 11,
+    total: 260,
+    paymentMethod: 'UPI',
+    pickupAddress: '12 100 Feet Road, Indiranagar',
+    dropOffAddress: '42 12th Main, Indiranagar',
+    dropOffPinCode: '560038',
+    dropOffLat: 12.972,
+    dropOffLng: 77.64,
+    distanceKm: 0.4,
+    status: 'PLACED',
+    tamperSealCode: 'SEAL-0000',
+    sealVerified: false,
+    batchId: 'BATCH-101',
+    tempCheck: 'Pending check',
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  await assertSucceeds(cust1.doc('orders/o1').set(orderPayload));
+  await assertFails(cust2.doc('orders/o1').get());
+  await assertSucceeds(ownerDb.collection('orders').get());
+  await assertFails(cust1.doc('orders/o1').update({ status: 'READY_FOR_PICKUP', updatedAt: pastDate() }));
+
+  await assertSucceeds(
+    kitchen1.doc('orders/o1').update({
+      status: 'READY_FOR_PICKUP',
+      tempCheck: '68°C Hot Sealed',
+      tamperSealCode: 'PRG-7821',
+      batchId: 'BATCH-101-A',
+      updatedAt: pastDate(),
+    })
+  );
+  await assertSucceeds(driver1.collection('orders').where('status', '==', 'READY_FOR_PICKUP').get());
+  await assertSucceeds(
+    driver1.doc('orders/o1').update({
+      deliveryPartnerUid: 'driver1',
+      deliveryPartnerName: 'Rohan Rider',
+      updatedAt: pastDate(),
+    })
+  );
+  await assertSucceeds(
+    driver1.doc('orders/o1').update({
+      status: 'PICKED_UP',
+      sealVerified: true,
+      updatedAt: pastDate(),
+    })
+  );
+  await assertFails(
+    kitchen1.doc('orders/o1').update({ status: 'PREPARING', updatedAt: pastDate() })
+  );
+  await assertSucceeds(
+    driver1.doc('orders/o1').update({ status: 'DELIVERED', updatedAt: pastDate() })
+  );
+  await assertSucceeds(
+    cust1.doc('orders/o1').update({
+      foodRating: 5,
+      sealRating: 5,
+      speedRating: 4,
+      ratingComment: 'Fresh and hot with intact seal',
+      updatedAt: pastDate(),
+    })
+  );
+  // Customer saves remembered budget & dietary preference for Gemini AI
+  await assertSucceeds(
+    cust1.doc('users/cust1').update({
+      preferredBudget: 250,
+      dietaryPref: 'Veg',
+      updatedAt: pastDate(),
+    })
+  );
+
+  // Reject taste complaint (policy disabled!)
+  await assertFails(
+    cust1.doc('disputes/d_taste').set({
+      orderId: 'o1',
+      customerUid: 'cust1',
+      kitchenId: 'k1',
+      kitchenOwnerUid: 'kitchen1',
+      reason: 'Did not like taste',
+      proofImageBase64: 'AAAABBBBCCCCDDDDEEEEFFFFGGGG',
+      unconsumedConfirmed: true,
+      status: 'PENDING',
+      penaltyAmount: 130,
+      resolutionNote: 'Awaiting review',
+      createdAt: pastDate(),
+      updatedAt: pastDate(),
+    })
+  );
+
+  // Reject claim missing mandatory photo proof
+  await assertFails(
+    cust1.doc('disputes/d_nophoto').set({
+      orderId: 'o1',
+      customerUid: 'cust1',
+      kitchenId: 'k1',
+      kitchenOwnerUid: 'kitchen1',
+      reason: 'Spilled Food',
+      unconsumedConfirmed: true,
+      status: 'PENDING',
+      penaltyAmount: 130,
+      resolutionNote: 'Awaiting review',
+      createdAt: pastDate(),
+      updatedAt: pastDate(),
+    })
+  );
+
+  // Accept valid photo-proof verifiable error
+  await assertSucceeds(
+    cust1.doc('disputes/d1').set({
+      orderId: 'o1',
+      customerUid: 'cust1',
+      kitchenId: 'k1',
+      kitchenOwnerUid: 'kitchen1',
+      deliveryPartnerUid: 'driver1',
+      reason: 'Spilled Food',
+      details: 'Curry container leaked inside sealed bag',
+      proofImageBase64: 'AAAABBBBCCCCDDDDEEEEFFFFGGGGHHHH',
+      unconsumedConfirmed: true,
+      status: 'PENDING',
+      penaltyAmount: 130,
+      resolutionNote: 'Awaiting manual admin photo review',
+      createdAt: pastDate(),
+      updatedAt: pastDate(),
+    })
+  );
+
+  // Delivery partner cannot manually approve refunds (Owner/Admin ONLY)
+  await assertFails(
+    driver1.doc('disputes/d1').update({
+      status: 'VERIFIED_BREACH',
+      deliveryPartnerUid: 'driver1',
+      penaltyAmount: 100,
+      resolutionNote: 'Unauthorized approval',
+      updatedAt: pastDate(),
+    })
+  );
+
+  // Owner manually inspects photo and approves partial refund
+  await assertSucceeds(
+    ownerDb.doc('disputes/d1').update({
+      status: 'VERIFIED_BREACH',
+      penaltyAmount: 100,
+      resolutionNote: 'Admin verified spilled curry photo — ₹100 partial refund',
+      updatedAt: pastDate(),
+    })
+  );
+});

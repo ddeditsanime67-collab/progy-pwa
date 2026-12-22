@@ -4,11 +4,10 @@
     <string name="role_customer">Customer</string>
     <string name="role_kitchen">Cloud Kitchen</string>
     <string name="role_delivery">Delivery Partner</string>
-    <string name="action_login_accounts">Login / Accounts</string>
-    <string name="action_reset_demo">Reset Demo</string>
+    <string name="role_owner">Company Owner</string>
     <string name="badge_contract_verified">Contract Verified</string>
     <string name="badge_traceable_batch">Traceable Batch</string>
     <string name="badge_daily_meal">Daily Meal</string>
     <string name="badge_trust">Verified Meal Trust</string>
-    <string name="rule_no_cashback_finished">No cashback on finished meals. Refunds apply only to unconsumed or partially unconsumed meals with photo proof and verification.</string>
+    <string name="rule_no_cashback_finished">No cashback on finished meals. Refunds apply only to unconsumed or partially unconsumed meals with verification.</string>
 </resources>
