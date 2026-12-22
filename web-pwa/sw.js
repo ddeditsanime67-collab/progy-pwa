@@ -1,4 +1,4 @@
-const CACHE_NAME = 'progy-pwa-v1';
+const CACHE_NAME = 'progy-pwa-v2';
 const ASSETS = [
   './',
   './index.html',
@@ -30,6 +30,7 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+  if (event.request.url.toLowerCase().endsWith('.apk')) return;
   event.respondWith(
     caches.match(event.request).then((cached) =>
       cached ||

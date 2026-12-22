@@ -23,9 +23,13 @@ python3 -m http.server 8080
 ```
 Then open `http://localhost:8080` in Chrome or Edge.
 
+## Direct Android APK Download
+This folder already includes the compiled Android installer: **`progy-android.apk`** (28 MB). When hosted, visitors can use the **Download APK** button in the header or open the **⬇ Download App** tab to download `Progy.apk` directly alongside trust badges (100% Free, Secure & Verified, No Hidden Charges, No Subscriptions Required) and the SHA-256 checksum.
+
 ## Installing Progy from the Website
-- **Android (Chrome):** Open your hosted `https://` link → tap **"Install App"** in the Progy header (or browser menu `⋮` → **Add to Home screen / Install app**).
+- **Android APK:** Tap **Download APK** → open `Progy.apk` → allow install from your browser if prompted → tap **Install**.
+- **Android (Chrome PWA):** Open your hosted `https://` link → tap **Install Web App** (or browser menu `⋮` → **Add to Home screen / Install app**).
 - **iPhone / iPad (Safari):** Open the link → tap **Share** → **Add to Home Screen**.
-- **PC / Mac (Chrome or Edge):** Open the link → click **"Install App"** in the Progy header (or the install icon in the right side of the address bar).
+- **PC / Mac (Chrome or Edge):** Open the link → click **Install Web App** (or the install icon in the right side of the address bar).
 
 All 3 modes (**Customer**, **Cloud Kitchen**, **Delivery Partner**) share real-time state saved in browser `localStorage` with a **Reset Demo** button in the top bar.

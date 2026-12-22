@@ -2,6 +2,10 @@
   'use strict';
 
   const STORAGE_KEY = 'progy_pwa_state_v1';
+  const APK_FILE = './progy-android.apk';
+  const APK_FILENAME = 'Progy.apk';
+  const APK_SIZE_LABEL = '28 MB';
+  const APK_SHA256 = 'd536cdb3de9cb4e7e6fab657d213dc5835de83a2b933e62a4c7e68eef4d0edfb';
   const DELIVERY_FEE = 30;
   const GST_RATE = 0.05;
   const REFUND_RULE =
@@ -370,7 +374,8 @@
               `).join('')}
             </div>
             <div class="header-actions">
-              <button class="pill-btn primary" data-act="install-app">⬇ ${ui.deferredPrompt ? 'Install Progy' : 'Install App'}</button>
+              <a class="pill-btn emerald" href="${APK_FILE}" download="${APK_FILENAME}">⬇ Download APK (${APK_SIZE_LABEL})</a>
+              <button class="pill-btn primary" data-act="open-download">🛡 Trust &amp; Install</button>
               <button class="pill-btn soft" data-act="open-login">Login / Accounts</button>
               ${ui.role === 'CUSTOMER' ? `<button class="pill-btn" data-act="open-address">📍 ${addr ? esc(addr.label + ' • ' + addr.pinCode) : 'Address'}</button>` : ''}
               <button class="pill-btn" data-act="open-notifs">🔔 ${unread ? `<span class="badge-count">${unread}</span>` : ''}</button>
@@ -384,10 +389,10 @@
 
   function renderTabs() {
     const tabs = ui.role === 'CUSTOMER'
-      ? [['BROWSE', 'Browse'], ['DAILY_MEALS', 'Daily Meals'], ['TRACK_TRACE', 'Track & Trace'], ['ORDERS', 'Orders']]
+      ? [['BROWSE', 'Browse'], ['DAILY_MEALS', 'Daily Meals'], ['TRACK_TRACE', 'Track & Trace'], ['ORDERS', 'Orders'], ['DOWNLOAD', '⬇ Download App']]
       : ui.role === 'KITCHEN'
-        ? [['CONTRACT', 'Onboarding & Contract'], ['ACTIVE_ORDERS', 'Active Orders'], ['DAILY_MEALS', 'Daily Meals'], ['PAYOUT_LEDGER', 'Payout Ledger']]
-        : [['CONTRACT', 'Onboarding & Contract'], ['PICKUPS', 'Pickups'], ['ACTIVE_DELIVERY', 'Active Delivery'], ['RETURNS_EARNINGS', 'Returns & Earnings']];
+        ? [['CONTRACT', 'Onboarding & Contract'], ['ACTIVE_ORDERS', 'Active Orders'], ['DAILY_MEALS', 'Daily Meals'], ['PAYOUT_LEDGER', 'Payout Ledger'], ['DOWNLOAD', '⬇ Download App']]
+        : [['CONTRACT', 'Onboarding & Contract'], ['PICKUPS', 'Pickups'], ['ACTIVE_DELIVERY', 'Active Delivery'], ['RETURNS_EARNINGS', 'Returns & Earnings'], ['DOWNLOAD', '⬇ Download App']];
     const current = ui.role === 'CUSTOMER' ? ui.customerTab : ui.role === 'KITCHEN' ? ui.kitchenTab : ui.deliveryTab;
     return `<div class="tabs-bar">${tabs.map(([k, lbl]) => `<button class="tab-btn ${current === k ? 'active' : ''}" data-act="set-tab" data-tab="${k}">${lbl}</button>`).join('')}</div>`;
   }
@@ -439,9 +444,9 @@
               <h1>Contract-Verified Kitchens. Full Meal Traceability. Fair Refunds.</h1>
               <p>Every order ships with a tamper-evident NV seal, FSSAI batch ID, and chef temp check.</p>
               <div class="row">
-                <button class="btn" data-act="set-tab" data-tab="DAILY_MEALS">Daily Meals</button>
-                <button class="btn outline" style="color:#fff;border-color:rgba(255,255,255,0.65);" data-act="set-tab" data-tab="TRACK_TRACE">Track & Trace</button>
-                <button class="btn emerald" data-act="install-app">Install Web App</button>
+                <a class="btn emerald" href="${APK_FILE}" download="${APK_FILENAME}">⬇ Download Android APK</a>
+                <button class="btn" data-act="open-download">View Trust Badges &amp; Guide</button>
+                <button class="btn outline" style="color:#fff;border-color:rgba(255,255,255,0.65);" data-act="set-tab" data-tab="TRACK_TRACE">Track &amp; Trace</button>
               </div>
             </div>
           </div>
@@ -808,16 +813,113 @@
     </div>`;
   }
 
+  function renderDownloadPage() {
+    return `
+      <div class="stack">
+        <div class="dl-hero">
+          <div class="dl-hero-top">
+            <img src="./assets/logo.jpg" alt="Progy Android app icon" class="dl-hero-logo" />
+            <div style="flex:1;min-width:220px;">
+              <h1 style="font-size:clamp(22px,3vw,30px);margin-bottom:6px;">Download Progy for Android</h1>
+              <div class="dl-meta">
+                <span>Version 1.0</span>
+                <span>•</span>
+                <span>File: <strong class="mono">${APK_FILENAME}</strong></span>
+                <span>•</span>
+                <span>Size: <strong>${APK_SIZE_LABEL}</strong></span>
+                <span>•</span>
+                <span>Android 7.0+ (API 24+)</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="trust-pill-bar">
+            <span class="trust-pill">✓ 100% Free to Download</span>
+            <span class="trust-pill">🔒 Secure &amp; Ad-Free Build</span>
+            <span class="trust-pill">₹0 Hidden Charges</span>
+            <span class="trust-pill">✗ No Mandatory Subscriptions</span>
+          </div>
+
+          <div class="dl-cta-row">
+            <a class="btn btn-download-lg" href="${APK_FILE}" download="${APK_FILENAME}">⬇ Download Android APK (${APK_SIZE_LABEL})</a>
+            <button class="btn outline" style="color:#fff;border-color:rgba(255,255,255,0.55);padding:12px 18px;border-radius:14px;" data-act="install-app">Install Web App (iPhone / PC)</button>
+          </div>
+          <div style="font-size:12px;color:rgba(255,255,255,0.76);">Direct download hosted from this site — no external redirect, no account required to download.</div>
+        </div>
+
+        <div class="row-between" style="margin-top:4px;">
+          <div>
+            <h2>Why Downloading Progy Is Safe</h2>
+            <div class="muted">Clear, honest guarantees before you install</div>
+          </div>
+        </div>
+
+        <div class="trust-grid">
+          <div class="trust-card">
+            <div class="trust-icon">₹0</div>
+            <h4>100% Free</h4>
+            <p>Completely free to download, install, and explore all three modes (Customer, Cloud Kitchen, Delivery Partner).</p>
+          </div>
+          <div class="trust-card">
+            <div class="trust-icon">🛡️</div>
+            <h4>Secure &amp; Verified</h4>
+            <p>Built directly from this clean Android Kotlin source with zero third-party ad SDKs and a verifiable SHA-256 checksum below.</p>
+          </div>
+          <div class="trust-card">
+            <div class="trust-icon">✓</div>
+            <h4>No Hidden Charges</h4>
+            <p>No surprise app fees, unlock charges, or automatic billing. All checkout flows inside this prototype are clearly labeled demo.</p>
+          </div>
+          <div class="trust-card">
+            <div class="trust-icon">∞</div>
+            <h4>No Subscriptions Required</h4>
+            <p>Never locks you into a paid app subscription. Daily meal schedules inside the app are optional demo features only.</p>
+          </div>
+        </div>
+
+        <div class="card stack">
+          <h3>File Integrity Check (SHA-256)</h3>
+          <div class="muted">Compare this checksum after downloading to verify your copy of <strong>${APK_FILENAME}</strong> matches the exact build packaged here.</div>
+          <div class="checksum-box">
+            <span class="checksum-val">${APK_SHA256}</span>
+            <button class="pill-btn soft" data-act="copy" data-text="${APK_SHA256}">📋 Copy SHA-256</button>
+          </div>
+        </div>
+
+        <div class="stack">
+          <h3>How to Install on Android</h3>
+          <div class="grid-3">
+            <div class="step-card">
+              <div class="step-num">1</div>
+              <div><strong>Tap Download APK</strong><div class="muted">Save <strong>${APK_FILENAME}</strong> (${APK_SIZE_LABEL}) directly to your phone's Downloads folder.</div></div>
+            </div>
+            <div class="step-card">
+              <div class="step-num">2</div>
+              <div><strong>Allow Browser Install</strong><div class="muted">Tap the downloaded file. If Android asks, enable <em>Allow from this source</em> for your browser.</div></div>
+            </div>
+            <div class="step-card">
+              <div class="step-num">3</div>
+              <div><strong>Install &amp; Open Progy</strong><div class="muted">Tap <strong>Install</strong>, then open Progy — 100% free with no login wall or hidden fees.</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   function render() {
-    const body = ui.role === 'CUSTOMER'
-      ? (ui.customerTab === 'BROWSE' ? renderCustomerBrowse() : ui.customerTab === 'DAILY_MEALS' ? renderDailyMeals() : ui.customerTab === 'TRACK_TRACE' ? renderTrackTrace() : renderOrders())
-      : ui.role === 'KITCHEN' ? renderKitchenView() : renderDeliveryView();
+    const activeTab = ui.role === 'CUSTOMER' ? ui.customerTab : ui.role === 'KITCHEN' ? ui.kitchenTab : ui.deliveryTab;
+    const body = activeTab === 'DOWNLOAD'
+      ? renderDownloadPage()
+      : ui.role === 'CUSTOMER'
+        ? (ui.customerTab === 'BROWSE' ? renderCustomerBrowse() : ui.customerTab === 'DAILY_MEALS' ? renderDailyMeals() : ui.customerTab === 'TRACK_TRACE' ? renderTrackTrace() : renderOrders())
+        : ui.role === 'KITCHEN' ? renderKitchenView() : renderDeliveryView();
 
     document.getElementById('app').innerHTML = `
       ${renderHeader()}
       ${renderTabs()}
       <main class="container">${body}</main>
-      ${ui.role === 'CUSTOMER' && cartCount() > 0 ? `<button class="btn mobile-cart-fab" data-act="open-cart">🛍️ ${cartCount()} • ₹${cartTotal()}</button>` : ''}
+      ${ui.role === 'CUSTOMER' && cartCount() > 0 && activeTab !== 'DOWNLOAD' ? `<button class="btn mobile-cart-fab" data-act="open-cart">🛍️ ${cartCount()} • ₹${cartTotal()}</button>` : ''}
     `;
 
     drawQr(document.getElementById('passport-qr'), (ui.trackedOrderId || 'PROGY') + '-PASSPORT');
@@ -845,11 +947,13 @@
       inner = `
         <div class="stack">
           <div class="row-between"><h3>Install Progy (Mobile / PC)</h3><button class="pill-btn" data-act="close-modal">✕</button></div>
-          <p class="muted" style="margin:0;">Open this hosted HTTPS website on your phone or computer and install Progy as a standalone app:</p>
+          <div class="callout emerald"><strong>100% Free • Secure • No Hidden Charges • No Mandatory Subscriptions</strong></div>
+          <a class="btn emerald full" href="${APK_FILE}" download="${APK_FILENAME}">⬇ Download Android APK (${APK_SIZE_LABEL})</a>
+          <p class="muted" style="margin:0;">Or install the web app directly from your browser:</p>
           <div class="callout slate"><strong>Android (Chrome):</strong> Tap ⋮ Menu → <em>Install app</em> or <em>Add to Home screen</em>.</div>
           <div class="callout slate"><strong>iPhone / iPad (Safari):</strong> Tap Share ⎋ → <em>Add to Home Screen</em>.</div>
           <div class="callout slate"><strong>PC / Mac (Chrome / Edge):</strong> Click the Install icon in the right side of the address bar.</div>
-          ${ui.deferredPrompt ? `<button class="btn full" data-act="install-app">Install Progy Now</button>` : ''}
+          ${ui.deferredPrompt ? `<button class="btn full" data-act="install-app">Install Web App Now</button>` : ''}
         </div>`;
     } else if (m.type === 'NOTIFS') {
       const list = data.notifications.filter((n) => n.roleTarget === 'ALL' || n.roleTarget === ui.role);
@@ -966,6 +1070,14 @@
     if (act === 'backdrop' && e.target === el) { ui.modal = null; renderModal(); return; }
     if (act === 'close-modal') { ui.modal = null; renderModal(); return; }
     if (act === 'install-app') { triggerInstall(); return; }
+    if (act === 'open-download') {
+      if (ui.role === 'CUSTOMER') ui.customerTab = 'DOWNLOAD';
+      else if (ui.role === 'KITCHEN') ui.kitchenTab = 'DOWNLOAD';
+      else ui.deliveryTab = 'DOWNLOAD';
+      ui.modal = null;
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      render(); return;
+    }
     if (act === 'set-role') {
       ui.role = el.dataset.role;
       ui.newKitchenMode = false; ui.newPartnerMode = false;
