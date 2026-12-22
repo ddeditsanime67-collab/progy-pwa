@@ -133,8 +133,12 @@ private fun AuthenticatedProgyShell(
     onChangeLanguage(lang)
     vm.updateSelectedLanguage(lang.code)
   }
+  var showSettings by remember { mutableStateOf(false) }
 
-  CompositionLocalProvider(LocalLanguageSwitcher provides selectLanguageAndSync) {
+  CompositionLocalProvider(
+    LocalLanguageSwitcher provides selectLanguageAndSync,
+    LocalOpenSettings provides { showSettings = true },
+  ) {
     Box(modifier = Modifier.fillMaxSize()) {
       when (val state = profileState) {
         is UiState.Loading -> {
@@ -172,6 +176,13 @@ private fun AuthenticatedProgyShell(
               onRegister = { name, phone, role, rank, kitchenId ->
                 vm.registerProfile(name, phone, role, rank, kitchenId)
               },
+              onSignOut = onSignOut,
+            )
+          } else if (showSettings) {
+            SettingsBoardScreen(
+              vm = vm,
+              profile = profile,
+              onClose = { showSettings = false },
               onSignOut = onSignOut,
             )
           } else {

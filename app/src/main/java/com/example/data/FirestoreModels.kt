@@ -10,7 +10,7 @@ import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-const val OWNER_EMAIL = "dillipdalai8@gmail.com"
+const val OWNER_EMAIL = "ddeditsanime67@gmail.com"
 
 enum class UserRole(val label: String) {
   OWNER("Company Owner"),
@@ -60,6 +60,8 @@ data class UserProfile(
   val dietaryPref: String? = null,
   val selectedLanguage: String? = null,
   val progyNetworkOptIn: Boolean = false,
+  val contactEmail: String? = null,
+  val brandName: String? = null,
   val createdAt: Timestamp? = null,
   val updatedAt: Timestamp? = null,
 ) {

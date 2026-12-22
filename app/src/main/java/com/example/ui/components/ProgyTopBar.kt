@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.*
@@ -163,6 +164,11 @@ fun ProgyTopBar(
             Icon(Icons.Filled.ShoppingCart, contentDescription = "Open cart", tint = Slate900)
           }
         }
+      }
+
+      val openSettings = com.example.i18n.LocalOpenSettings.current
+      IconButton(onClick = openSettings, modifier = Modifier.testTag("top_settings_button")) {
+        Icon(androidx.compose.material.icons.Icons.Filled.Settings, contentDescription = "Settings", tint = Slate700)
       }
 
       IconButton(onClick = onSignOut, modifier = Modifier.testTag("top_sign_out_button")) {

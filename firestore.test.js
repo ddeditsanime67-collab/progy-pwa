@@ -11,7 +11,7 @@ const [emulatorHost, emulatorPortStr] = (
   process.env.FIRESTORE_EMULATOR_HOST || '127.0.0.1:8085'
 ).split(':');
 const emulatorPort = parseInt(emulatorPortStr, 10);
-const OWNER_EMAIL = 'dillipdalai8@gmail.com';
+const OWNER_EMAIL = 'ddeditsanime67@gmail.com';
 
 let testEnv;
 

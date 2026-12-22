@@ -237,6 +237,44 @@ class ProgyRepository(context: Context) {
     }
   }
 
+  suspend fun updateAccountSettings(
+    displayName: String,
+    phone: String,
+    contactEmail: String,
+    brandName: String,
+    selectedLanguage: String,
+    progyNetworkOptIn: Boolean,
+  ): Result<Unit> {
+    return try {
+      val uid = requireUserId()
+      val safeName = displayName.trim().take(80)
+      val safePhone = phone.trim().take(24)
+      val safeEmail = contactEmail.trim().lowercase().take(160)
+      val safeBrand = brandName.trim().take(80)
+      val safeLang = com.example.i18n.AppLanguage.fromCode(selectedLanguage).code
+      require(safeName.length >= 2) { "Enter a valid name (min 2 characters)." }
+      require(safePhone.length >= 6) { "Enter a valid phone number (min 6 digits)." }
+      if (safeEmail.isNotEmpty()) {
+        require(safeEmail.contains("@") && safeEmail.contains(".")) { "Enter a valid email address." }
+      }
+      val updates = hashMapOf<String, Any>(
+        "displayName" to safeName,
+        "phone" to safePhone,
+        "contactEmail" to safeEmail,
+        "brandName" to safeBrand,
+        "selectedLanguage" to safeLang,
+        "progyNetworkOptIn" to progyNetworkOptIn,
+        "updatedAt" to FieldValue.serverTimestamp(),
+      )
+      db.collection("users").document(uid).update(updates).await()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Result.failure(handleFirestoreError(e, OperationType.UPDATE, "users/settings"))
+    }
+  }
+
   suspend fun updateNetworkOptIn(optedIn: Boolean): Result<Unit> {
     return try {
       val uid = requireUserId()

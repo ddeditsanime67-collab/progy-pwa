@@ -5,10 +5,11 @@
   const APK_FILE = './progy-android.apk';
   const APK_FILENAME = 'Progy.apk';
   const APK_SIZE_LABEL = '35 MB';
-  const APK_SHA256 = '69819cc9cdff29bd4c9e64815fa041700f2514ad07e1af6cbdd1937b49fa5a70';
+  const APK_SHA256 = '96a1e86bdf5cd736bf42d8ddfd69adcaf5f5257ed61db044136510caccf5c521';
   const DELIVERY_FEE = 29;
   const FREE_DELIVERY_THRESHOLD = 499;
   const GST_RATE = 0.05;
+  const OWNER_EMAIL = 'ddeditsanime67@gmail.com';
   const REFUND_RULE =
     'Physical returns and taste complaints are disabled. Refunds apply strictly to verifiable errors (Spilled Food, Missing Items, or Damaged Packaging) with mandatory photo proof and manual admin approval for a partial refund.';
 
@@ -297,7 +298,9 @@
     ];
     const fmtAddr = (a) => [a.street, a.landmark, a.area].filter(Boolean).join(', ') + ' - ' + a.pinCode;
     return {
-      customerProfile: { name: 'Ananya Das (Demo)', phone: '90000-12345', isGuest: false },
+      customerProfile: { name: 'Ananya Das (Demo)', brandName: '', email: 'ananya@progy.demo', phone: '90000-12345', isGuest: false },
+      ownerProfile: { name: 'Progy Owner', brandName: 'Progy Odisha HQ', email: OWNER_EMAIL, phone: '98000-99999' },
+      demoPasswordHash: '',
       activeKitchenId: 'kit_royal',
       activePartnerId: 'dp_aarav',
       addresses,
@@ -418,10 +421,15 @@
 
   let data = loadState();
   const ui = {
-    role: 'CUSTOMER',
+    role: 'OWNER',
+    showLoginGate: true, // Always show Login & Language screen on fresh load so language & Demo ID can be chosen every time
+    selectedDemoId: 'OWNER',
+    selectedDemoKitchenId: data.kitchens[0]?.id || '',
+    selectedDemoPartnerId: data.deliveryPartners[0]?.id || '',
     customerTab: 'BROWSE',
     kitchenTab: 'ACTIVE_ORDERS',
     deliveryTab: 'PICKUPS',
+    ownerTab: 'OVERVIEW',
     selectedAddressId: data.addresses[0]?.id || '',
     filter: 'All',
     search: '',
@@ -435,6 +443,27 @@
     contractLang: 'or',
     hubContractType: 'kitchen',
   };
+
+  async function hashDemoPassword(str) {
+    try {
+      if (window.crypto?.subtle && TextEncoder) {
+        const buf = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+        return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+      }
+    } catch {}
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619);
+    return 'local-' + (h >>> 0).toString(16);
+  }
+
+  function ensureOwnerProfile() {
+    if (!data.ownerProfile) {
+      data.ownerProfile = { name: 'Progy Owner', brandName: 'Progy Odisha HQ', email: OWNER_EMAIL, phone: '98000-99999' };
+    }
+    if (!data.customerProfile.email) data.customerProfile.email = 'ananya@progy.demo';
+    if (typeof data.customerProfile.brandName !== 'string') data.customerProfile.brandName = '';
+  }
+  ensureOwnerProfile();
 
   const save = () => {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); } catch {}
@@ -586,13 +615,21 @@
   }
 
   function renderHeader() {
+    ensureOwnerProfile();
     const addr = selectedAddress();
-    const who = ui.role === 'CUSTOMER' ? data.customerProfile.name : ui.role === 'KITCHEN' ? activeKitchen().name : activePartner().fullName;
+    const activeLangMeta = ODISHA_LANGS.find((l) => l.code === ui.contractLang) || ODISHA_LANGS[0];
+    const who = ui.role === 'OWNER'
+      ? `${data.ownerProfile.name} • ${data.ownerProfile.email}`
+      : ui.role === 'CUSTOMER'
+        ? data.customerProfile.name
+        : ui.role === 'KITCHEN'
+          ? activeKitchen().name
+          : activePartner().fullName;
     const unread = unreadCount();
     const marqueeItems = [
       'English', 'ଓଡ଼ିଆ (Odia)', 'हिन्दी (Hindi)', 'తెలుగు (Telugu)', 'বাংলা (Bengali)',
       'ସମ୍ବଲପୁରୀ (Sambalpuri)', 'اردو (Urdu)', 'ᱥᱟᱱᱛᱟᱲᱤ (Santali)',
-      'FSSAI Audited Kitchens', '50% Quality Penalty Protection', 'Dual-Mode Thermal Guarantee',
+      `Owner: ${OWNER_EMAIL}`, 'FSSAI Audited Kitchens', '50% Quality Penalty Protection',
     ];
     const marqueeHtml = marqueeItems.map((t) => `<span><span class="progy-marquee-dot">●</span>${esc(t)}</span>`).join('');
     return `
@@ -607,19 +644,20 @@
               </div>
             </div>
             <div class="role-pills">
-              ${['CUSTOMER', 'KITCHEN', 'DELIVERY'].map((r) => `
+              ${['OWNER', 'CUSTOMER', 'KITCHEN', 'DELIVERY'].map((r) => `
                 <button class="role-pill ${ui.role === r ? 'active' : ''}" data-act="set-role" data-role="${r}">
-                  ${r === 'CUSTOMER' ? 'Customer' : r === 'KITCHEN' ? 'Cloud Kitchen' : 'Delivery Partner'}
+                  ${r === 'OWNER' ? '👑 Owner' : r === 'CUSTOMER' ? 'Customer' : r === 'KITCHEN' ? 'Cloud Kitchen' : 'Delivery'}
                 </button>
               `).join('')}
             </div>
             <div class="header-actions">
-              <a class="pill-btn emerald" href="${APK_FILE}" download="${APK_FILENAME}">⬇ Download APK (${APK_SIZE_LABEL})</a>
-              <button class="pill-btn primary" data-act="open-download">🛡 Trust &amp; Install</button>
-              <button class="pill-btn soft" data-act="open-login">Login / Accounts</button>
+              <button class="pill-btn soft" data-act="open-settings">⚙ Settings</button>
+              <button class="pill-btn" data-act="open-login-gate">🌐 ${esc(activeLangMeta.short)} / Login</button>
+              <a class="pill-btn emerald" href="${APK_FILE}" download="${APK_FILENAME}">⬇ APK (${APK_SIZE_LABEL})</a>
+              <button class="pill-btn primary" data-act="open-download">🛡 Trust</button>
               ${ui.role === 'CUSTOMER' ? `<button class="pill-btn" data-act="open-address">📍 ${addr ? esc(addr.label + ' • ' + addr.pinCode) : 'Address'}</button>` : ''}
               <button class="pill-btn" data-act="open-notifs">🔔 ${unread ? `<span class="badge-count">${unread}</span>` : ''}</button>
-              <button class="pill-btn" data-act="reset-demo" style="color:var(--saffron-dark);">↻ Reset Demo</button>
+              <button class="pill-btn" data-act="reset-demo" style="color:var(--saffron-dark);">↻ Reset</button>
             </div>
           </div>
         </div>
@@ -631,12 +669,14 @@
   }
 
   function renderTabs() {
-    const tabs = ui.role === 'CUSTOMER'
-      ? [['BROWSE', 'Browse'], ['DAILY_MEALS', 'Daily Meals'], ['TRACK_TRACE', 'Track & Trace'], ['ORDERS', 'Orders'], ['DOWNLOAD', '⬇ Download App']]
-      : ui.role === 'KITCHEN'
-        ? [['CONTRACT', 'Onboarding & Contract'], ['ACTIVE_ORDERS', 'Active Orders'], ['DAILY_MEALS', 'Daily Meals'], ['PAYOUT_LEDGER', 'Payout Ledger'], ['DOWNLOAD', '⬇ Download App']]
-        : [['CONTRACT', 'Onboarding & Contract'], ['PICKUPS', 'Pickups'], ['ACTIVE_DELIVERY', 'Active Delivery'], ['RETURNS_EARNINGS', 'Returns & Earnings'], ['DOWNLOAD', '⬇ Download App']];
-    const current = ui.role === 'CUSTOMER' ? ui.customerTab : ui.role === 'KITCHEN' ? ui.kitchenTab : ui.deliveryTab;
+    const tabs = ui.role === 'OWNER'
+      ? [['OVERVIEW', '👑 Overview'], ['FSSAI', 'FSSAI Audit'], ['DISPUTES', 'Disputes (50%)'], ['SETTINGS', '⚙ Settings'], ['DOWNLOAD', '⬇ Download App']]
+      : ui.role === 'CUSTOMER'
+        ? [['BROWSE', 'Browse'], ['DAILY_MEALS', 'Daily Meals'], ['TRACK_TRACE', 'Track & Trace'], ['ORDERS', 'Orders'], ['SETTINGS', '⚙ Settings'], ['DOWNLOAD', '⬇ Download App']]
+        : ui.role === 'KITCHEN'
+          ? [['CONTRACT', 'Onboarding & Contract'], ['ACTIVE_ORDERS', 'Active Orders'], ['DAILY_MEALS', 'Daily Meals'], ['PAYOUT_LEDGER', 'Payout Ledger'], ['SETTINGS', '⚙ Settings'], ['DOWNLOAD', '⬇ Download App']]
+          : [['CONTRACT', 'Onboarding & Contract'], ['PICKUPS', 'Pickups'], ['ACTIVE_DELIVERY', 'Active Delivery'], ['RETURNS_EARNINGS', 'Returns & Earnings'], ['SETTINGS', '⚙ Settings'], ['DOWNLOAD', '⬇ Download App']];
+    const current = ui.role === 'OWNER' ? ui.ownerTab : ui.role === 'CUSTOMER' ? ui.customerTab : ui.role === 'KITCHEN' ? ui.kitchenTab : ui.deliveryTab;
     return `<div class="tabs-bar">${tabs.map(([k, lbl]) => `<button class="tab-btn ${current === k ? 'active' : ''}" data-act="set-tab" data-tab="${k}">${lbl}</button>`).join('')}</div>`;
   }
 
@@ -1164,19 +1204,238 @@
     `;
   }
 
+  function renderLoginGate() {
+    ensureOwnerProfile();
+    const langMeta = ODISHA_LANGS.find((l) => l.code === ui.contractLang) || ODISHA_LANGS[0];
+    const selKitchen = data.kitchens.find((k) => k.id === ui.selectedDemoKitchenId) || data.kitchens[0];
+    const selPartner = data.deliveryPartners.find((p) => p.id === ui.selectedDemoPartnerId) || data.deliveryPartners[0];
+    return `
+      <div class="login-gate">
+        <div class="login-card">
+          <div class="progy-thermal-ribbon"></div>
+          <div class="row" style="gap:14px;align-items:center;">
+            ${progyEmblemHtml(false)}
+            <div style="flex:1;min-width:200px;">
+              <h1 style="font-size:26px;">Progy • ପ୍ରୋଗି</h1>
+              <div class="muted">Select your language &amp; Demo ID every time you sign in.</div>
+              <div class="row" style="margin-top:6px;">
+                <span class="chip-badge badge-emerald">Owner: ${esc(OWNER_EMAIL)}</span>
+                <span class="chip-badge badge-saffron">${ODISHA_LANGS.length} Odisha Languages</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="stack" style="gap:6px;">
+            <strong class="small" style="color:var(--saffron-dark);">1. Choose Language / ଭାଷା ବାଛନ୍ତୁ</strong>
+            <div class="contract-lang-bar">
+              ${ODISHA_LANGS.map((l) => `<button type="button" class="contract-lang-chip ${l.code === langMeta.code ? 'active' : ''} lang-${l.code}" data-act="set-contract-lang" data-lang="${l.code}">${esc(l.label)}</button>`).join('')}
+            </div>
+          </div>
+
+          <div class="stack" style="gap:8px;">
+            <strong class="small" style="color:var(--slate-800);">2. Select Your Demo ID / Account</strong>
+            <div class="demo-id-grid">
+              <button type="button" class="demo-id-card ${ui.selectedDemoId === 'OWNER' ? 'selected' : ''}" data-act="pick-demo-id" data-id="OWNER">
+                <div class="row-between"><strong>👑 Company Owner</strong><span class="chip-badge badge-saffron">Admin</span></div>
+                <div class="small mono muted">${esc(data.ownerProfile.email)}</div>
+                <div class="small muted">Full audit, FSSAI verification, 50% disputes &amp; settings</div>
+              </button>
+              <button type="button" class="demo-id-card ${ui.selectedDemoId === 'CUSTOMER' ? 'selected' : ''}" data-act="pick-demo-id" data-id="CUSTOMER">
+                <div class="row-between"><strong>🍽️ Customer</strong><span class="chip-badge badge-emerald">Order</span></div>
+                <div class="small mono muted">${esc(data.customerProfile.email)}</div>
+                <div class="small muted">${esc(data.customerProfile.name)} • Track &amp; 50% cashback</div>
+              </button>
+              <button type="button" class="demo-id-card ${ui.selectedDemoId === 'KITCHEN' ? 'selected' : ''}" data-act="pick-demo-id" data-id="KITCHEN">
+                <div class="row-between"><strong>🍳 Cloud Kitchen</strong><span class="chip-badge badge-amber">Partner</span></div>
+                <div class="small muted">${esc(selKitchen?.name || 'Kitchen')}</div>
+                <div class="small muted">FSSAI contract, daily menu &amp; foil/thermal dispatch</div>
+              </button>
+              <button type="button" class="demo-id-card ${ui.selectedDemoId === 'DELIVERY' ? 'selected' : ''}" data-act="pick-demo-id" data-id="DELIVERY">
+                <div class="row-between"><strong>🛵 Delivery Partner</strong><span class="chip-badge badge-sky">Rider</span></div>
+                <div class="small muted">${esc(selPartner?.fullName || 'Rider')}</div>
+                <div class="small muted">Handling protocol, upright transit &amp; pickups</div>
+              </button>
+            </div>
+            ${ui.selectedDemoId === 'KITCHEN' ? `
+              <select id="gate-kitchen-select" class="input">
+                ${data.kitchens.map((k) => `<option value="${esc(k.id)}" ${k.id === selKitchen?.id ? 'selected' : ''}>Kitchen ID: ${esc(k.name)} (${esc(k.ownerName)})</option>`).join('')}
+              </select>
+            ` : ''}
+            ${ui.selectedDemoId === 'DELIVERY' ? `
+              <select id="gate-partner-select" class="input">
+                ${data.deliveryPartners.map((p) => `<option value="${esc(p.id)}" ${p.id === selPartner?.id ? 'selected' : ''}>Rider ID: ${esc(p.fullName)} (${esc(p.vehicleType)})</option>`).join('')}
+              </select>
+            ` : ''}
+          </div>
+
+          <button type="button" class="btn emerald full" style="min-height:48px;font-size:15px;" data-act="enter-selected-demo">
+            Continue in ${esc(langMeta.short)} as ${ui.selectedDemoId === 'OWNER' ? 'Owner (' + esc(data.ownerProfile.email) + ')' : ui.selectedDemoId}
+          </button>
+
+          <form class="card stack" id="gate-custom-login-form" style="background:var(--bg);margin-top:0;">
+            <strong class="small">Or Sign In with Custom Email &amp; Password (Demo)</strong>
+            <div class="grid-3">
+              <input class="input" name="email" type="email" placeholder="Email (e.g. ${esc(OWNER_EMAIL)})" style="grid-column:span 2;" required />
+              <input class="input" name="password" type="password" placeholder="Password" />
+            </div>
+            <button class="btn slate full" type="submit">Sign In with This ID</button>
+          </form>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderOwnerView() {
+    ensureOwnerProfile();
+    const totalGross = data.orders.reduce((s, o) => s + o.total, 0);
+    const totalPenalties = data.disputes.filter((d) => d.status === 'VERIFIED_BREACH').reduce((s, d) => s + d.penaltyAmount, 0);
+    const pendingDisputes = data.disputes.filter((d) => d.status === 'PENDING');
+    if (ui.ownerTab === 'FSSAI') {
+      return `<div class="stack">
+        <div class="row-between"><div><h2>FSSAI Compliance Audit</h2><div class="muted">Owner: ${esc(data.ownerProfile.email)}</div></div></div>
+        ${data.kitchens.map((k) => `
+          <div class="card row-between">
+            <div>
+              <strong>${esc(k.name)}</strong>
+              <div class="small muted">${esc(k.ownerName)} • ${esc(k.hygieneId)} • ${esc(k.pickupAddress)}</div>
+            </div>
+            <span class="chip-badge ${k.contractSigned ? 'badge-emerald' : 'badge-amber'}">${k.contractSigned ? '✓ Contract & FSSAI Signed' : 'Pending'}</span>
+          </div>
+        `).join('')}
+      </div>`;
+    }
+    if (ui.ownerTab === 'DISPUTES') {
+      return `<div class="stack">
+        <h2>Disputes &amp; 50% Penalty Ledger</h2>
+        ${data.disputes.map((d) => `
+          <div class="card stack">
+            <div class="row-between"><strong>${esc(d.id)} • Order ${esc(d.orderId)}</strong><span class="chip-badge ${d.status === 'VERIFIED_BREACH' ? 'badge-crimson' : d.status === 'PENDING' ? 'badge-amber' : 'badge-slate'}">${esc(d.status)}</span></div>
+            <div class="small">Reason: <strong>${esc(d.reason)}</strong> • 50% Penalty: <strong>₹${d.penaltyAmount}</strong></div>
+            ${d.status === 'PENDING' ? `<div class="row"><button class="btn crimson" data-act="resolve-dispute" data-id="${esc(d.id)}" data-approve="1">Approve 50% Penalty</button><button class="btn outline" data-act="resolve-dispute" data-id="${esc(d.id)}" data-approve="0">Reject</button></div>` : `<div class="muted small">${esc(d.resolutionNote)}</div>`}
+          </div>
+        `).join('') || '<div class="card muted">No disputes logged yet.</div>'}
+      </div>`;
+    }
+    return `<div class="stack">
+      <div class="card stack anim-rise">
+        <div class="progy-thermal-ribbon"></div>
+        <div class="row-between">
+          <div>
+            <h2>👑 Company Owner Console</h2>
+            <div class="muted">${esc(data.ownerProfile.name)} • <span class="mono">${esc(data.ownerProfile.email)}</span></div>
+          </div>
+          <button class="pill-btn soft" data-act="open-settings">⚙ Edit Owner Settings</button>
+        </div>
+      </div>
+      <div class="grid-3">
+        <div class="card"><div class="metric-lbl">Gross Orders</div><div class="metric-val">₹${totalGross}</div></div>
+        <div class="card"><div class="metric-lbl">50% Penalties Logged</div><div class="metric-val" style="color:var(--crimson);">-₹${totalPenalties}</div></div>
+        <div class="card"><div class="metric-lbl">Pending Disputes</div><div class="metric-val">${pendingDisputes.length}</div></div>
+      </div>
+      <div class="card stack">
+        <h3>Merchant Settlement Snapshot</h3>
+        <div class="table-wrap">
+          <table><thead><tr><th>Kitchen</th><th>FSSAI ID</th><th>Orders</th><th>Gross</th><th>Penalties</th><th>Net</th></tr></thead><tbody>
+            ${data.kitchens.map((k) => {
+              const ko = data.orders.filter((o) => o.kitchenId === k.id);
+              const g = ko.reduce((s, o) => s + o.total, 0);
+              const p = data.disputes.filter((d) => d.kitchenId === k.id && d.status === 'VERIFIED_BREACH').reduce((s, d) => s + d.penaltyAmount, 0);
+              return `<tr><td><strong>${esc(k.name)}</strong></td><td class="mono small">${esc(k.hygieneId)}</td><td>${ko.length}</td><td>₹${g}</td><td style="color:var(--crimson);">-₹${p}</td><td style="color:var(--emerald);font-weight:700;">₹${Math.max(0, g - p)}</td></tr>`;
+            }).join('')}
+          </tbody></table>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  function renderSettingsBoard() {
+    ensureOwnerProfile();
+    const isOwnerRole = ui.role === 'OWNER';
+    const profile = isOwnerRole ? data.ownerProfile : data.customerProfile;
+    const addr = selectedAddress() || { label: 'Home', street: '', landmark: '', area: '', pinCode: '' };
+    const langMeta = ODISHA_LANGS.find((l) => l.code === ui.contractLang) || ODISHA_LANGS[0];
+    return `
+      <div class="stack anim-rise">
+        <div class="card stack">
+          <div class="progy-thermal-ribbon"></div>
+          <div class="row-between">
+            <div>
+              <h2>⚙ Settings Board</h2>
+              <div class="muted">Change name, brand/fashion name, email, phone number, address, language &amp; password.</div>
+            </div>
+            <button type="button" class="pill-btn primary" data-act="open-login-gate">🌐 Login &amp; Switch Language / ID</button>
+          </div>
+        </div>
+
+        <div class="settings-grid">
+          <form class="card stack" id="settings-profile-form">
+            <h3>Identity, Email &amp; Phone</h3>
+            <div><label class="field-label">Person's / Full Name *</label><input class="input" name="name" value="${esc(profile.name)}" required /></div>
+            <div><label class="field-label">Business / Fashion / Kitchen Brand Name</label><input class="input" name="brandName" value="${esc(profile.brandName || '')}" placeholder="e.g. Progy Odisha Kitchen" /></div>
+            <div><label class="field-label">Email Address *</label><input class="input" name="email" type="email" value="${esc(profile.email || '')}" required /></div>
+            <div><label class="field-label">Phone Number *</label><input class="input" name="phone" value="${esc(profile.phone || '')}" required /></div>
+            <button class="btn full" type="submit">Save Profile Settings</button>
+          </form>
+
+          <form class="card stack" id="settings-address-form">
+            <h3>Default Delivery / Pickup Address</h3>
+            <div class="grid-3">
+              <div><label class="field-label">Label</label><input class="input" name="label" value="${esc(addr.label)}" /></div>
+              <div style="grid-column:span 2;"><label class="field-label">PIN Code *</label><input class="input" name="pinCode" value="${esc(addr.pinCode)}" required /></div>
+            </div>
+            <div><label class="field-label">Street / Plot *</label><input class="input" name="street" value="${esc(addr.street)}" required /></div>
+            <div><label class="field-label">Landmark</label><input class="input" name="landmark" value="${esc(addr.landmark || '')}" /></div>
+            <div><label class="field-label">Area / City</label><input class="input" name="area" value="${esc(addr.area || '')}" /></div>
+            <button class="btn emerald full" type="submit">Save Default Address</button>
+          </form>
+
+          <div class="card stack">
+            <div class="row-between"><h3>Language Selection</h3><span class="chip-badge badge-emerald">${esc(langMeta.short)}</span></div>
+            <div class="muted">Pick any Odisha language — updates contracts &amp; forms immediately.</div>
+            <div class="contract-lang-bar">
+              ${ODISHA_LANGS.map((l) => `<button type="button" class="contract-lang-chip ${l.code === langMeta.code ? 'active' : ''} lang-${l.code}" data-act="set-contract-lang" data-lang="${l.code}">${esc(l.label)}</button>`).join('')}
+            </div>
+            <button type="button" class="btn outline full" data-act="open-login-gate">Open Login Screen to Switch Language / ID</button>
+          </div>
+
+          <form class="card stack" id="settings-password-form">
+            <h3>Password &amp; Security (Demo)</h3>
+            <div class="muted">${data.demoPasswordHash ? '✓ Custom demo password is set.' : 'Set a password for this demo account (stored locally as SHA-256 hash).'}</div>
+            <div><label class="field-label">New Password (min 6 chars) *</label><input class="input" name="newPass" type="password" minlength="6" required /></div>
+            <div><label class="field-label">Confirm Password *</label><input class="input" name="confirmPass" type="password" minlength="6" required /></div>
+            <button class="btn slate full" type="submit">Update Password</button>
+          </form>
+        </div>
+      </div>
+    `;
+  }
+
   function render() {
-    const activeTab = ui.role === 'CUSTOMER' ? ui.customerTab : ui.role === 'KITCHEN' ? ui.kitchenTab : ui.deliveryTab;
+    if (ui.showLoginGate) {
+      document.getElementById('app').innerHTML = renderLoginGate();
+      const gk = document.getElementById('gate-kitchen-select');
+      if (gk) gk.addEventListener('change', (e) => { ui.selectedDemoKitchenId = e.target.value; });
+      const gp = document.getElementById('gate-partner-select');
+      if (gp) gp.addEventListener('change', (e) => { ui.selectedDemoPartnerId = e.target.value; });
+      return;
+    }
+
+    const activeTab = ui.role === 'OWNER' ? ui.ownerTab : ui.role === 'CUSTOMER' ? ui.customerTab : ui.role === 'KITCHEN' ? ui.kitchenTab : ui.deliveryTab;
     const body = activeTab === 'DOWNLOAD'
       ? renderDownloadPage()
-      : ui.role === 'CUSTOMER'
-        ? (ui.customerTab === 'BROWSE' ? renderCustomerBrowse() : ui.customerTab === 'DAILY_MEALS' ? renderDailyMeals() : ui.customerTab === 'TRACK_TRACE' ? renderTrackTrace() : renderOrders())
-        : ui.role === 'KITCHEN' ? renderKitchenView() : renderDeliveryView();
+      : activeTab === 'SETTINGS'
+        ? renderSettingsBoard()
+        : ui.role === 'OWNER'
+          ? renderOwnerView()
+          : ui.role === 'CUSTOMER'
+            ? (ui.customerTab === 'BROWSE' ? renderCustomerBrowse() : ui.customerTab === 'DAILY_MEALS' ? renderDailyMeals() : ui.customerTab === 'TRACK_TRACE' ? renderTrackTrace() : renderOrders())
+            : ui.role === 'KITCHEN' ? renderKitchenView() : renderDeliveryView();
 
     document.getElementById('app').innerHTML = `
       ${renderHeader()}
       ${renderTabs()}
       <main class="container">${body}</main>
-      ${ui.role === 'CUSTOMER' && cartCount() > 0 && activeTab !== 'DOWNLOAD' ? `<button class="btn mobile-cart-fab" data-act="open-cart">🛍️ ${cartCount()} • ₹${cartTotal()}</button>` : ''}
+      ${ui.role === 'CUSTOMER' && cartCount() > 0 && activeTab !== 'DOWNLOAD' && activeTab !== 'SETTINGS' ? `<button class="btn mobile-cart-fab" data-act="open-cart">🛍️ ${cartCount()} • ₹${cartTotal()}</button>` : ''}
     `;
 
     drawQr(document.getElementById('passport-qr'), (ui.trackedOrderId || 'PROGY') + '-PASSPORT');
@@ -1328,11 +1587,40 @@
     if (act === 'close-modal') { ui.modal = null; renderModal(); return; }
     if (act === 'install-app') { triggerInstall(); return; }
     if (act === 'open-download') {
-      if (ui.role === 'CUSTOMER') ui.customerTab = 'DOWNLOAD';
+      if (ui.role === 'OWNER') ui.ownerTab = 'DOWNLOAD';
+      else if (ui.role === 'CUSTOMER') ui.customerTab = 'DOWNLOAD';
       else if (ui.role === 'KITCHEN') ui.kitchenTab = 'DOWNLOAD';
       else ui.deliveryTab = 'DOWNLOAD';
       ui.modal = null;
       window.scrollTo({ top: 0, behavior: 'smooth' });
+      render(); return;
+    }
+    if (act === 'open-settings') {
+      if (ui.role === 'OWNER') ui.ownerTab = 'SETTINGS';
+      else if (ui.role === 'CUSTOMER') ui.customerTab = 'SETTINGS';
+      else if (ui.role === 'KITCHEN') ui.kitchenTab = 'SETTINGS';
+      else ui.deliveryTab = 'SETTINGS';
+      ui.modal = null;
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      render(); return;
+    }
+    if (act === 'open-login-gate') {
+      ui.modal = null;
+      ui.showLoginGate = true;
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      render(); return;
+    }
+    if (act === 'pick-demo-id') {
+      ui.selectedDemoId = el.dataset.id;
+      render(); return;
+    }
+    if (act === 'enter-selected-demo') {
+      ui.role = ui.selectedDemoId;
+      if (ui.role === 'KITCHEN' && ui.selectedDemoKitchenId) data.activeKitchenId = ui.selectedDemoKitchenId;
+      if (ui.role === 'DELIVERY' && ui.selectedDemoPartnerId) data.activePartnerId = ui.selectedDemoPartnerId;
+      ui.showLoginGate = false;
+      save();
+      showToast(ui.role === 'OWNER' ? `Welcome Owner (${data.ownerProfile.email})` : `Signed in as ${ui.role}`);
       render(); return;
     }
     if (act === 'set-role') {
@@ -1343,6 +1631,7 @@
       render(); return;
     }
     if (act === 'set-tab') {
+      if (ui.role === 'OWNER') ui.ownerTab = el.dataset.tab;
       if (ui.role === 'CUSTOMER') ui.customerTab = el.dataset.tab;
       if (ui.role === 'KITCHEN') ui.kitchenTab = el.dataset.tab;
       if (ui.role === 'DELIVERY') ui.deliveryTab = el.dataset.tab;
@@ -1354,7 +1643,7 @@
     if (act === 'open-menu') { ui.modal = { type: 'MENU', id: el.dataset.id }; renderModal(); return; }
     if (act === 'open-cart') { ui.modal = { type: 'CART' }; renderModal(); return; }
     if (act === 'open-notifs') { ui.modal = { type: 'NOTIFS' }; renderModal(); return; }
-    if (act === 'open-login') { ui.modal = { type: 'LOGIN' }; renderModal(); return; }
+    if (act === 'open-login') { ui.showLoginGate = true; ui.modal = null; render(); return; }
     if (act === 'open-address') { ui.modal = { type: 'ADDRESS' }; renderModal(); return; }
     if (act === 'open-rating') { ui.modal = { type: 'RATING', id: el.dataset.id }; renderModal(); return; }
     if (act === 'open-dispute') { ui.pendingPhoto = null; ui.modal = { type: 'DISPUTE', id: el.dataset.id }; renderModal(); return; }
@@ -1532,6 +1821,47 @@
       const np = { id: 'dp_' + Date.now(), fullName: fd.get('fullName'), phoneOrId: fd.get('phone'), vehicleType: fd.get('vehicle'), licenseOrId: fd.get('license'), serviceArea: fd.get('area'), onboarded: true, contractSigned: true, signedAt: dateStr(), signature: fd.get('signature'), completedDeliveries: 0, earnings: 0, onTimeStreak: 0 };
       data.deliveryPartners.unshift(np); data.activePartnerId = np.id;
       ui.newPartnerMode = false; ui.deliveryTab = 'PICKUPS'; save(); showToast('Partner Contract Verified!'); render();
+    } else if (f.id === 'gate-custom-login-form') {
+      const em = String(fd.get('email') || '').trim().toLowerCase();
+      if (em === OWNER_EMAIL) {
+        data.ownerProfile.email = em;
+        ui.role = 'OWNER';
+      } else {
+        data.customerProfile.email = em;
+        ui.role = 'CUSTOMER';
+      }
+      ui.showLoginGate = false;
+      save(); showToast(`Signed in as ${em}`); render();
+    } else if (f.id === 'settings-profile-form') {
+      const target = ui.role === 'OWNER' ? data.ownerProfile : data.customerProfile;
+      target.name = String(fd.get('name') || '').trim() || target.name;
+      target.brandName = String(fd.get('brandName') || '').trim();
+      target.email = String(fd.get('email') || '').trim().toLowerCase() || target.email;
+      target.phone = String(fd.get('phone') || '').trim() || target.phone;
+      save(); showToast('Profile settings saved!'); render();
+    } else if (f.id === 'settings-address-form') {
+      const addrObj = {
+        id: ui.selectedAddressId || ('addr_' + Date.now()),
+        label: String(fd.get('label') || 'Home').trim(),
+        street: String(fd.get('street') || '').trim(),
+        landmark: String(fd.get('landmark') || '').trim(),
+        area: String(fd.get('area') || '').trim(),
+        pinCode: String(fd.get('pinCode') || '').trim(),
+      };
+      const idx = data.addresses.findIndex((a) => a.id === addrObj.id);
+      if (idx >= 0) data.addresses[idx] = addrObj;
+      else data.addresses.unshift(addrObj);
+      ui.selectedAddressId = addrObj.id;
+      save(); showToast('Default address updated!'); render();
+    } else if (f.id === 'settings-password-form') {
+      const np = String(fd.get('newPass') || '');
+      const cp = String(fd.get('confirmPass') || '');
+      if (np.length < 6) { showToast('Password must be at least 6 characters.'); return; }
+      if (np !== cp) { showToast('Passwords do not match.'); return; }
+      hashDemoPassword(np).then((digest) => {
+        data.demoPasswordHash = digest;
+        save(); showToast('Demo password updated securely!'); render();
+      });
     }
   });
 

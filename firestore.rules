@@ -13,7 +13,7 @@ service cloud.firestore {
     function isOwner() {
       return isSignedIn()
         && request.auth.token.email_verified == true
-        && request.auth.token.email == 'dillipdalai8@gmail.com';
+        && request.auth.token.email == 'ddeditsanime67@gmail.com';
     }
 
     function incoming() {
@@ -64,6 +64,8 @@ service cloud.firestore {
         && (!('dietaryPref' in data) || (data.dietaryPref is string && data.dietaryPref.size() <= 40))
         && (!('selectedLanguage' in data) || (data.selectedLanguage in ['en', 'or', 'hi', 'te', 'bn', 'sbp', 'ur', 'sat']))
         && (!('progyNetworkOptIn' in data) || data.progyNetworkOptIn is bool)
+        && (!('contactEmail' in data) || (data.contactEmail is string && data.contactEmail.size() <= 160))
+        && (!('brandName' in data) || (data.brandName is string && data.brandName.size() <= 80))
         && isValidTimestamp(data.createdAt)
         && isValidTimestamp(data.updatedAt);
     }
@@ -296,7 +298,7 @@ service cloud.firestore {
           || (isValidPublicRole(incoming().role))
         )
         && incoming().keys().hasAll(['userId', 'email', 'displayName', 'phone', 'role', 'createdAt', 'updatedAt'])
-        && incoming().keys().hasOnly(['userId', 'email', 'displayName', 'phone', 'role', 'rank', 'kitchenId', 'preferredBudget', 'dietaryPref', 'selectedLanguage', 'progyNetworkOptIn', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['userId', 'email', 'displayName', 'phone', 'role', 'rank', 'kitchenId', 'preferredBudget', 'dietaryPref', 'selectedLanguage', 'progyNetworkOptIn', 'contactEmail', 'brandName', 'createdAt', 'updatedAt'])
         && isValidUserProfile(incoming(), userId);
 
       // Non-owners can NEVER change their role or rank; Owner can manage roles, ranks, & kitchen assignments
@@ -307,11 +309,11 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && (
           (isOwner()
-            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'role', 'rank', 'kitchenId', 'preferredBudget', 'dietaryPref', 'selectedLanguage', 'progyNetworkOptIn', 'updatedAt']))
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'role', 'rank', 'kitchenId', 'preferredBudget', 'dietaryPref', 'selectedLanguage', 'progyNetworkOptIn', 'contactEmail', 'brandName', 'updatedAt']))
           || (request.auth.uid == userId
             && incoming().role == existing().role
             && (!('rank' in incoming()) ? !('rank' in existing()) : ('rank' in existing() && incoming().rank == existing().rank))
-            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'kitchenId', 'preferredBudget', 'dietaryPref', 'selectedLanguage', 'progyNetworkOptIn', 'updatedAt']))
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'kitchenId', 'preferredBudget', 'dietaryPref', 'selectedLanguage', 'progyNetworkOptIn', 'contactEmail', 'brandName', 'updatedAt']))
         );
 
       allow delete: if false;

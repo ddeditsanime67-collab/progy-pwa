@@ -241,3 +241,5 @@ class ProgyStrings(val lang: AppLanguage) {
 val LocalAppLanguage = staticCompositionLocalOf { AppLanguage.EN }
 val LocalProgyStrings = staticCompositionLocalOf { ProgyStrings(AppLanguage.EN) }
 val LocalLanguageSwitcher = staticCompositionLocalOf<(AppLanguage) -> Unit> { {} }
+val LocalOpenSettings = staticCompositionLocalOf<() -> Unit> { {} }
+val LocalOpenLanguageSplash = staticCompositionLocalOf<() -> Unit> { {} }

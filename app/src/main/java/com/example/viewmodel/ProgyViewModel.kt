@@ -175,6 +175,18 @@ class ProgyViewModel(
     }
   }
 
+  fun updateAccountSettings(
+    displayName: String,
+    phone: String,
+    contactEmail: String,
+    brandName: String,
+    selectedLanguage: String,
+    progyNetworkOptIn: Boolean,
+    onDone: () -> Unit = {},
+  ) = runAction("Settings saved!", onDone) {
+    repo.updateAccountSettings(displayName, phone, contactEmail, brandName, selectedLanguage, progyNetworkOptIn)
+  }
+
   fun updateNetworkOptIn(optedIn: Boolean) = runAction(
     if (optedIn) "Joined Progy Network Protection!" else "Progy Network opt-in updated"
   ) {
