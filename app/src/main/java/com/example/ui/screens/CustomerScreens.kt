@@ -47,8 +47,11 @@ import kotlin.math.roundToLong
 fun CustomerDashboard(
   vm: ProgyViewModel,
   profile: UserProfile,
+  onToggleLanguage: () -> Unit = {},
   onSignOut: () -> Unit,
 ) {
+  val lang = com.example.i18n.LocalAppLanguage.current
+  val s = com.example.i18n.LocalProgyStrings.current
   val kitchensState by vm.kitchens.collectAsStateWithLifecycle()
   val allKitchens = (kitchensState as? UiState.Success)?.data.orEmpty()
   val addresses by vm.addresses.collectAsStateWithLifecycle()
@@ -128,6 +131,8 @@ fun CustomerDashboard(
   var searchQuery by remember { mutableStateOf("") }
   var dietaryFilter by remember { mutableStateOf("All") } // All, Veg, Non-Veg
   var specialsOnly by remember { mutableStateOf(false) }
+  var dispatchMode by remember { mutableStateOf("ON_DEMAND") } // ON_DEMAND | SCHEDULED_LUNCH
+  var scheduledSlot by remember { mutableStateOf(ProgyContracts.scheduledLunchSlots.first()) }
   var showCartSheet by remember { mutableStateOf(false) }
   var showAiSheet by remember { mutableStateOf(false) }
   var showAddressDialog by remember { mutableStateOf(false) }
@@ -153,16 +158,17 @@ fun CustomerDashboard(
         subtitle = activeAddress?.let { "${it.label} • ${it.area}" } ?: "Add delivery address",
         cartCount = cart.sumOf { it.quantity },
         onCartClick = { showCartSheet = true },
+        onToggleLanguage = onToggleLanguage,
         onSignOut = onSignOut,
       )
     },
     containerColor = WarmCanvas,
     bottomBar = {
       NavigationBar(containerColor = PureWhite) {
-        NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Filled.Restaurant, contentDescription = "Browse") }, label = { Text("Food") })
-        NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Filled.CalendarMonth, contentDescription = "Daily Meals") }, label = { Text("Meals") })
-        NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Filled.QrCode2, contentDescription = "Track") }, label = { Text("Track") })
-        NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Filled.Person, contentDescription = "Orders") }, label = { Text("Account") })
+        NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Filled.Restaurant, contentDescription = s.tabFood) }, label = { Text(s.tabFood) })
+        NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Filled.CalendarMonth, contentDescription = s.tabMeals) }, label = { Text(s.tabMeals) })
+        NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Filled.QrCode2, contentDescription = s.tabTrack) }, label = { Text(s.tabTrack) })
+        NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Filled.Person, contentDescription = s.tabAccount) }, label = { Text(s.tabAccount) })
       }
     },
     floatingActionButton = {
@@ -249,7 +255,54 @@ fun CustomerDashboard(
             }
           }
 
-          // Ask Gemini AI Food Assistant Card
+          // Logistics & Heat Guarantee Toggle (Dual-Mode Dispatch)
+          item {
+            Surface(
+              shape = RoundedCornerShape(16.dp),
+              color = PureWhite,
+              border = BorderStroke(1.dp, Slate200),
+              modifier = Modifier.fillMaxWidth().testTag("dispatch_mode_card"),
+            ) {
+              Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(s.dispatchModeTitle, style = MaterialTheme.typography.titleSmall, color = Slate900, fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                  FilterChip(
+                    selected = dispatchMode == "ON_DEMAND",
+                    onClick = { dispatchMode = "ON_DEMAND" },
+                    label = { Text(s.modeOnDemand) },
+                    leadingIcon = { Icon(Icons.Filled.Bolt, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    modifier = Modifier.testTag("mode_on_demand_chip"),
+                  )
+                  FilterChip(
+                    selected = dispatchMode == "SCHEDULED_LUNCH",
+                    onClick = { dispatchMode = "SCHEDULED_LUNCH" },
+                    label = { Text(s.modeScheduled) },
+                    leadingIcon = { Icon(Icons.Filled.LocalFireDepartment, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    modifier = Modifier.testTag("mode_scheduled_lunch_chip"),
+                  )
+                }
+                Text(
+                  text = if (dispatchMode == "ON_DEMAND") s.modeOnDemandSub else s.modeScheduledSub,
+                  style = MaterialTheme.typography.bodySmall,
+                  color = Slate600,
+                )
+                if (dispatchMode == "ON_DEMAND" && nearestResult != null && nearestResult.distanceKm > GeoRouting.ON_DEMAND_MAX_KM) {
+                  Surface(color = Amber50, shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, Amber500)) {
+                    Text(s.zoneWarning, style = MaterialTheme.typography.labelSmall, color = Amber600, modifier = Modifier.padding(8.dp))
+                  }
+                }
+                if (dispatchMode == "SCHEDULED_LUNCH") {
+                  Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                    ProgyContracts.scheduledLunchSlots.forEach { slot ->
+                      FilterChip(selected = scheduledSlot == slot, onClick = { scheduledSlot = slot }, label = { Text(slot) })
+                    }
+                  }
+                }
+              }
+            }
+          }
+
+          // Ask Gemini AI Concierge Card (Isolated Discovery Layer)
           item {
             Surface(
               shape = RoundedCornerShape(16.dp),
@@ -270,10 +323,9 @@ fun CustomerDashboard(
                   Icon(Icons.Filled.AutoAwesome, contentDescription = "Gemini AI", tint = PureWhite)
                 }
                 Column(modifier = Modifier.weight(1f)) {
-                  Text("Ask Progy AI (Gemini)", style = MaterialTheme.typography.titleMedium, color = Saffron700, fontWeight = FontWeight.Bold)
+                  Text(s.askConciergeTitle, style = MaterialTheme.typography.titleMedium, color = Saffron700, fontWeight = FontWeight.Bold)
                   Text(
-                    profile.preferredBudget?.let { "Saved budget: ₹$it • Tap to pick food & add to cart" }
-                      ?: "Tell AI your budget & craving — it remembers & builds your cart!",
+                    profile.preferredBudget?.let { "Saved budget: ₹$it • ${s.askConciergeHint}" } ?: s.askConciergeHint,
                     style = MaterialTheme.typography.bodySmall,
                     color = Slate700,
                   )
@@ -288,7 +340,7 @@ fun CustomerDashboard(
             OutlinedTextField(
               value = searchQuery,
               onValueChange = { searchQuery = it },
-              placeholder = { Text("Search biryani, tiffin, curry…") },
+              placeholder = { Text(s.searchPlaceholder) },
               leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
               trailingIcon = {
                 if (searchQuery.isNotBlank()) {
@@ -310,7 +362,7 @@ fun CustomerDashboard(
                 FilterChip(
                   selected = dietaryFilter == df,
                   onClick = { dietaryFilter = df },
-                  label = { Text(if (df == "Veg") "Pure Veg" else df) },
+                  label = { Text(when (df) { "Veg" -> s.filterVeg; "Non-Veg" -> s.filterNonVeg; else -> s.filterAll }) },
                   leadingIcon = if (df == "Veg") {
                     { Icon(Icons.Filled.Eco, contentDescription = null, modifier = Modifier.size(16.dp)) }
                   } else null,
@@ -319,7 +371,7 @@ fun CustomerDashboard(
               FilterChip(
                 selected = specialsOnly,
                 onClick = { specialsOnly = !specialsOnly },
-                label = { Text("Today's Specials") },
+                label = { Text(s.filterSpecials) },
                 leadingIcon = { Icon(Icons.Filled.LocalFireDepartment, contentDescription = null, modifier = Modifier.size(16.dp)) },
               )
               if (nearestResult != null) {
@@ -330,7 +382,7 @@ fun CustomerDashboard(
 
           item {
             SectionHeader(
-              title = "Today's Fresh Menu",
+              title = s.todaysMenuTitle,
               subtitle = nearestResult?.let { "Served from nearest kitchen (${it.distanceKm} km)" } ?: "Waiting for kitchen menus",
             )
           }
@@ -490,7 +542,33 @@ fun CustomerDashboard(
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                   StatusPill("Customer Account (Locked)", Slate100, Slate700, Icons.Filled.Lock)
                   if (orders.any { it.isRated }) TrustBadge()
+                  if (profile.progyNetworkOptIn) StatusPill("Progy Network", Emerald100, Emerald600, Icons.Filled.VerifiedUser)
                 }
+              }
+            }
+          }
+          // Progy Network Membership Opt-In
+          item {
+            Surface(
+              shape = RoundedCornerShape(16.dp),
+              color = if (profile.progyNetworkOptIn) Emerald50 else PureWhite,
+              border = BorderStroke(1.dp, if (profile.progyNetworkOptIn) Emerald500 else Slate200),
+              modifier = Modifier.fillMaxWidth(),
+            ) {
+              Row(
+                modifier = Modifier.padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+              ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                  Text(s.networkOptInTitle, style = MaterialTheme.typography.titleSmall, color = Slate900, fontWeight = FontWeight.Bold)
+                  Text(s.networkOptInDesc, style = MaterialTheme.typography.bodySmall, color = Slate600)
+                }
+                Switch(
+                  checked = profile.progyNetworkOptIn,
+                  onCheckedChange = { vm.updateNetworkOptIn(it) },
+                  modifier = Modifier.testTag("progy_network_optin_switch"),
+                )
               }
             }
           }
@@ -544,13 +622,15 @@ fun CustomerDashboard(
         routedKitchen = nearestResult,
         activeAddress = activeAddress,
         defaultPhone = profile.phone,
+        dispatchMode = dispatchMode,
+        scheduledSlot = scheduledSlot,
         busy = busy,
         onAddAddress = { showCartSheet = false; showAddressDialog = true },
         onDelta = vm::updateCartQty,
         onPlaceOrder = { phone, paymentMethod ->
           val nk = nearestResult ?: return@CheckoutSheetContent
           val addr = activeAddress ?: return@CheckoutSheetContent
-          vm.placeOrder(profile, nk.kitchen, nk.distanceKm, phone, paymentMethod, addr) {
+          vm.placeOrder(profile, nk.kitchen, nk.distanceKm, phone, paymentMethod, addr, dispatchMode, scheduledSlot) {
             showCartSheet = false
             tab = 2
           }
@@ -588,11 +668,20 @@ fun CustomerDashboard(
       AiFoodAssistantSheet(
         profile = profile,
         kitchen = nearestResult?.kitchen,
+        dispatchModeLabel = if (dispatchMode == "SCHEDULED_LUNCH") "Lunch • $scheduledSlot" else "On-Demand Foil ≤3.5km",
         messages = aiMessages,
         loading = aiLoading,
         errorText = aiError,
         onSend = { text ->
-          vm.askProgyAi(text, profile, nearestResult?.kitchen, menuItems) {
+          vm.askProgyAi(
+            userMessage = text,
+            profile = profile,
+            languageCode = lang.code,
+            dispatchMode = if (dispatchMode == "SCHEDULED_LUNCH") "SCHEDULED_LUNCH ($scheduledSlot, thermal bag)" else "ON_DEMAND (food-grade foil wrap, ≤3.5 km zone)",
+            areaLabel = activeAddress?.area ?: nearestResult?.kitchen?.area ?: "Odisha / Eastern India",
+            kitchen = nearestResult?.kitchen,
+            menuItems = menuItems,
+          ) {
             showAiSheet = false
             showCartSheet = true
           }
@@ -601,6 +690,7 @@ fun CustomerDashboard(
           nearestResult?.kitchen?.let { vm.addToCart(dish, it) }
         },
         onSaveQuickBudget = { b -> vm.updateBudgetAndDiet(b, null) },
+        onClearChat = { vm.clearConciergeChat() },
         onDismiss = { showAiSheet = false },
       )
     }
@@ -723,7 +813,16 @@ private fun CustomerOrderTrackCard(
         }
       }
 
+      Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+        if (order.isScheduledLunch) {
+          StatusPill("THERMAL BAG PRIORITY ${order.scheduledSlot?.let { "• $it" }.orEmpty()}", Amber100, Amber600, Icons.Filled.LocalFireDepartment)
+        } else {
+          StatusPill("ON-DEMAND • FOIL WRAP", SkyInfoContainer, SkyInfo, Icons.Filled.Bolt)
+        }
+      }
+
       if (status == OrderStatus.DELIVERED) {
+        val s = com.example.i18n.LocalProgyStrings.current
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           if (!order.isRated) {
             Button(onClick = onRate, modifier = Modifier.weight(1f)) { Text("Rate & Badge") }
@@ -733,7 +832,7 @@ private fun CustomerOrderTrackCard(
           OutlinedButton(
             onClick = onDispute,
             colors = ButtonDefaults.outlinedButtonColors(contentColor = Crimson600),
-          ) { Text("Report Issue") }
+          ) { Text(s.reportIssue) }
         }
       }
     }
@@ -746,11 +845,14 @@ private fun CheckoutSheetContent(
   routedKitchen: NearestKitchenResult?,
   activeAddress: AddressDoc?,
   defaultPhone: String,
+  dispatchMode: String,
+  scheduledSlot: String,
   busy: Boolean,
   onAddAddress: () -> Unit,
   onDelta: (String, Int) -> Unit,
   onPlaceOrder: (String, String) -> Unit,
 ) {
+  val s = com.example.i18n.LocalProgyStrings.current
   var phone by remember { mutableStateOf(defaultPhone) }
   var paymentMethod by remember { mutableStateOf(ProgyContracts.paymentMethods.first()) }
 
@@ -763,7 +865,13 @@ private fun CheckoutSheetContent(
     modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
-    Text("Checkout — Auto Nearest Routing", style = MaterialTheme.typography.headlineSmall, color = Slate900)
+    Text(s.checkoutTitle, style = MaterialTheme.typography.headlineSmall, color = Slate900)
+    StatusPill(
+      text = if (dispatchMode == "SCHEDULED_LUNCH") "Thermal Priority • $scheduledSlot" else "On-Demand • Food-Grade Foil Wrap (≤3.5km)",
+      containerColor = if (dispatchMode == "SCHEDULED_LUNCH") Amber100 else SkyInfoContainer,
+      contentColor = if (dispatchMode == "SCHEDULED_LUNCH") Amber600 else SkyInfo,
+      icon = if (dispatchMode == "SCHEDULED_LUNCH") Icons.Filled.LocalFireDepartment else Icons.Filled.Bolt,
+    )
     if (routedKitchen != null) {
       Surface(color = Emerald50, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, Emerald100), modifier = Modifier.fillMaxWidth()) {
         Row(modifier = Modifier.padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -923,21 +1031,22 @@ private fun FileDisputeDialog(
     }
   }
 
+  val s = com.example.i18n.LocalProgyStrings.current
+  val estimatedCashback = (order.total / 2L).coerceAtLeast(1L)
+
   AlertDialog(
     onDismissRequest = onDismiss,
-    title = { Text("Strict Refund Request") },
+    title = { Text(s.disputeTitle) },
     text = {
       Column(
         modifier = Modifier.verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp),
       ) {
         Surface(color = Crimson50, shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, Crimson100)) {
-          Text(
-            "Policy: Physical returns and taste complaints are disabled. Partial refunds apply ONLY to Spilled Food, Missing Items, or Damaged Packaging with mandatory photo proof and manual admin approval.",
-            style = MaterialTheme.typography.bodySmall,
-            color = Crimson700,
-            modifier = Modifier.padding(10.dp),
-          )
+          Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(s.disputePolicy, style = MaterialTheme.typography.bodySmall, color = Crimson700)
+            Text("Estimated 50% Cashback from Kitchen Ledger: ₹$estimatedCashback", style = MaterialTheme.typography.labelMedium, color = Emerald600, fontWeight = FontWeight.Bold)
+          }
         }
 
         Text("Select Verifiable Error", style = MaterialTheme.typography.labelLarge)
@@ -954,7 +1063,7 @@ private fun FileDisputeDialog(
         OutlinedTextField(
           value = details,
           onValueChange = { details = it },
-          label = { Text("Extra details (e.g. which item missing)") },
+          label = { Text("Extra details (e.g. oiliness / missing item)") },
           modifier = Modifier.fillMaxWidth(),
         )
 
@@ -971,7 +1080,7 @@ private fun FileDisputeDialog(
             when {
               compressing -> "Processing photo…"
               proofBase64 != null -> "Photo Attached ✓ (Tap to change)"
-              else -> "Attach Mandatory Photo Proof"
+              else -> s.attachPhotoProof
             }
           )
         }
@@ -986,7 +1095,7 @@ private fun FileDisputeDialog(
 
         Row(verticalAlignment = Alignment.CenterVertically) {
           Checkbox(checked = confirmed, onCheckedChange = { confirmed = it })
-          Text("I confirm this photo is genuine & the meal wasn't consumed.", style = MaterialTheme.typography.bodySmall)
+          Text("I confirm this photo is genuine & triggers the 50% liability claim.", style = MaterialTheme.typography.bodySmall)
         }
       }
     },
@@ -998,8 +1107,8 @@ private fun FileDisputeDialog(
         enabled = confirmed && !compressing && proofBase64 != null && !busy,
         colors = ButtonDefaults.buttonColors(containerColor = Crimson600),
         modifier = Modifier.testTag("submit_refund_button"),
-      ) { Text("Submit for Admin Review") }
+      ) { Text(s.submitClaim) }
     },
-    dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    dismissButton = { TextButton(onClick = onDismiss) { Text(s.cancel) } },
   )
 }

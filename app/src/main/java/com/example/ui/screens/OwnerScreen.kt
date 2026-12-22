@@ -30,8 +30,10 @@ import com.example.viewmodel.ProgyViewModel
 fun OwnerDashboard(
   vm: ProgyViewModel,
   profile: UserProfile,
+  onToggleLanguage: () -> Unit = {},
   onSignOut: () -> Unit,
 ) {
+  val s = com.example.i18n.LocalProgyStrings.current
   val staffList by vm.allStaff.collectAsStateWithLifecycle()
   val usersList by vm.allUsers.collectAsStateWithLifecycle()
   val kitchensState by vm.kitchens.collectAsStateWithLifecycle()
@@ -44,6 +46,7 @@ fun OwnerDashboard(
   val busy by vm.busy.collectAsStateWithLifecycle()
 
   var tab by remember { mutableIntStateOf(0) }
+  var opsSubTab by remember { mutableIntStateOf(0) } // 0 = Disputes, 1 = FSSAI Audit, 2 = Settlements
   var showHireDialog by remember { mutableStateOf(false) }
   var editingStaff by remember { mutableStateOf<StaffMemberDoc?>(null) }
   var editingUser by remember { mutableStateOf<UserProfile?>(null) }
@@ -63,6 +66,7 @@ fun OwnerDashboard(
       ProgyTopBar(
         profile = profile,
         subtitle = "Owner Console • ${profile.email}",
+        onToggleLanguage = onToggleLanguage,
         onSignOut = onSignOut,
       )
     },
@@ -72,26 +76,26 @@ fun OwnerDashboard(
         NavigationBarItem(
           selected = tab == 0,
           onClick = { tab = 0 },
-          icon = { Icon(Icons.Filled.Dashboard, contentDescription = "Overview") },
-          label = { Text("Overview") },
+          icon = { Icon(Icons.Filled.Dashboard, contentDescription = s.oTabOverview) },
+          label = { Text(s.oTabOverview) },
         )
         NavigationBarItem(
           selected = tab == 1,
           onClick = { tab = 1 },
-          icon = { Icon(Icons.Filled.Badge, contentDescription = "Hire & Ranks") },
-          label = { Text("Hire & Ranks") },
+          icon = { Icon(Icons.Filled.Badge, contentDescription = s.oTabStaff) },
+          label = { Text(s.oTabStaff) },
         )
         NavigationBarItem(
           selected = tab == 2,
           onClick = { tab = 2 },
-          icon = { Icon(Icons.Filled.SoupKitchen, contentDescription = "Kitchens") },
-          label = { Text("Kitchens") },
+          icon = { Icon(Icons.Filled.SoupKitchen, contentDescription = s.oTabKitchens) },
+          label = { Text(s.oTabKitchens) },
         )
         NavigationBarItem(
           selected = tab == 3,
           onClick = { tab = 3 },
-          icon = { Icon(Icons.Filled.ReceiptLong, contentDescription = "Orders") },
-          label = { Text("Orders") },
+          icon = { Icon(Icons.Filled.ReceiptLong, contentDescription = s.oTabOps) },
+          label = { Text(s.oTabOps) },
         )
       }
     },
@@ -392,78 +396,197 @@ fun OwnerDashboard(
         3 -> {
           item {
             SectionHeader(
-              title = "All Orders & Quality Claims",
-              subtitle = "Live tracking and 50% penalty dispute review",
+              title = "Admin Audit, FSSAI & Settlements",
+              subtitle = "Track refund dispute logs, verify FSSAI certificates & manage payouts",
             )
           }
-          if (disputes.any { it.status == "PENDING" }) {
-            items(disputes.filter { it.status == "PENDING" }, key = { it.id }) { d ->
-              var refundText by remember(d.id) { mutableStateOf(d.penaltyAmount.toString()) }
-              var adminNote by remember(d.id) { mutableStateOf("") }
-              Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = Crimson50,
-                border = BorderStroke(1.dp, Crimson100),
-                modifier = Modifier.fillMaxWidth(),
-              ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                  Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Photo-Proof Refund: ${d.reason}", style = MaterialTheme.typography.titleSmall, color = Crimson700, fontWeight = FontWeight.Bold)
-                    StatusPill("PENDING", Amber100, Amber600)
-                  }
-                  if (!d.details.isNullOrBlank()) {
-                    Text("Details: ${d.details}", style = MaterialTheme.typography.bodySmall, color = Slate800)
-                  }
-                  if (!d.proofImageBase64.isNullOrBlank()) {
-                    Base64ProofImage(
-                      base64 = d.proofImageBase64,
-                      contentDescription = "Customer uploaded refund proof photo",
-                      modifier = Modifier.fillMaxWidth().height(160.dp).clip(RoundedCornerShape(12.dp)),
-                    )
-                  }
-                  OutlinedTextField(
-                    value = refundText,
-                    onValueChange = { refundText = it.filter(Char::isDigit) },
-                    label = { Text("Approved Partial Refund (₹)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
+          item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+              FilterChip(
+                selected = opsSubTab == 0,
+                onClick = { opsSubTab = 0 },
+                label = { Text("${s.ownerDisputesTab} (${disputes.size})") },
+                leadingIcon = { Icon(Icons.Filled.Gavel, contentDescription = null, modifier = Modifier.size(16.dp)) },
+              )
+              FilterChip(
+                selected = opsSubTab == 1,
+                onClick = { opsSubTab = 1 },
+                label = { Text("${s.ownerFssaiTab} (${kitchens.size})") },
+                leadingIcon = { Icon(Icons.Filled.VerifiedUser, contentDescription = null, modifier = Modifier.size(16.dp)) },
+              )
+              FilterChip(
+                selected = opsSubTab == 2,
+                onClick = { opsSubTab = 2 },
+                label = { Text(s.ownerSettlementsTab) },
+                leadingIcon = { Icon(Icons.Filled.AccountBalanceWallet, contentDescription = null, modifier = Modifier.size(16.dp)) },
+              )
+            }
+          }
+
+          when (opsSubTab) {
+            0 -> {
+              if (disputes.any { it.status == "PENDING" }) {
+                items(disputes.filter { it.status == "PENDING" }, key = { it.id }) { d ->
+                  var refundText by remember(d.id) { mutableStateOf(d.penaltyAmount.toString()) }
+                  var adminNote by remember(d.id) { mutableStateOf("") }
+                  Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = Crimson50,
+                    border = BorderStroke(1.dp, Crimson100),
                     modifier = Modifier.fillMaxWidth(),
-                  )
-                  OutlinedTextField(
-                    value = adminNote,
-                    onValueChange = { adminNote = it },
-                    label = { Text("Admin Verification Note (optional)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                  )
-                  Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                      onClick = {
-                        val amt = refundText.toLongOrNull() ?: d.penaltyAmount
-                        vm.resolveDispute(d.id, true, amt, adminNote.ifBlank { "Admin approved partial refund of ₹$amt after photo proof review" })
-                      },
-                      colors = ButtonDefaults.buttonColors(containerColor = Emerald600),
-                      modifier = Modifier.weight(1f),
-                    ) { Text("Approve Partial") }
-                    OutlinedButton(
-                      onClick = {
-                        vm.resolveDispute(d.id, false, 0L, adminNote.ifBlank { "Rejected — photo proof did not qualify under refund policy" })
-                      },
-                      colors = ButtonDefaults.outlinedButtonColors(contentColor = Crimson600),
-                      modifier = Modifier.weight(1f),
-                    ) { Text("Reject") }
+                  ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("50% Claim: ${d.reason}", style = MaterialTheme.typography.titleSmall, color = Crimson700, fontWeight = FontWeight.Bold)
+                        StatusPill("PENDING", Amber100, Amber600)
+                      }
+                      if (!d.details.isNullOrBlank()) {
+                        Text("Details: ${d.details}", style = MaterialTheme.typography.bodySmall, color = Slate800)
+                      }
+                      if (!d.proofImageBase64.isNullOrBlank()) {
+                        Base64ProofImage(
+                          base64 = d.proofImageBase64,
+                          contentDescription = "Customer uploaded refund proof photo",
+                          modifier = Modifier.fillMaxWidth().height(160.dp).clip(RoundedCornerShape(12.dp)),
+                        )
+                      }
+                      OutlinedTextField(
+                        value = refundText,
+                        onValueChange = { refundText = it.filter(Char::isDigit) },
+                        label = { Text("50% Settlement Penalty / Cashback (₹)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                      )
+                      OutlinedTextField(
+                        value = adminNote,
+                        onValueChange = { adminNote = it },
+                        label = { Text("Admin Verification Note (optional)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                      )
+                      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                          onClick = {
+                            val amt = refundText.toLongOrNull() ?: d.penaltyAmount
+                            vm.resolveDispute(d.id, true, amt, adminNote.ifBlank { "Approved 50% cashback (₹$amt) deducted from kitchen ledger" })
+                          },
+                          colors = ButtonDefaults.buttonColors(containerColor = Emerald600),
+                          modifier = Modifier.weight(1f),
+                        ) { Text("Approve 50%") }
+                        OutlinedButton(
+                          onClick = {
+                            vm.resolveDispute(d.id, false, 0L, adminNote.ifBlank { "Rejected — photo proof did not qualify" })
+                          },
+                          colors = ButtonDefaults.outlinedButtonColors(contentColor = Crimson600),
+                          modifier = Modifier.weight(1f),
+                        ) { Text("Reject") }
+                      }
+                    }
+                  }
+                }
+              }
+              val resolved = disputes.filter { it.status != "PENDING" }
+              if (resolved.isNotEmpty()) {
+                item { Text("Resolved Dispute Log (${resolved.size})", style = MaterialTheme.typography.titleMedium, color = Slate900) }
+                items(resolved, key = { it.id }) { d ->
+                  Surface(shape = RoundedCornerShape(14.dp), color = PureWhite, border = BorderStroke(1.dp, Slate200), modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(d.reason, style = MaterialTheme.typography.titleSmall, color = Slate900)
+                        StatusPill(d.status, if (d.status == "VERIFIED_BREACH") Emerald100 else Slate100, if (d.status == "VERIFIED_BREACH") Emerald600 else Slate600)
+                      }
+                      Text("Penalty: ₹${d.penaltyAmount} • ${d.resolutionNote}", style = MaterialTheme.typography.bodySmall, color = Slate600)
+                    }
+                  }
+                }
+              }
+              item { Text("All Live Orders (${orders.size})", style = MaterialTheme.typography.titleMedium, color = Slate900) }
+              if (orders.isEmpty()) {
+                item { EmptyStateCard(Icons.Filled.ReceiptLong, "No orders yet", "Customer orders will stream here in real time.") }
+              } else {
+                items(orders, key = { it.id }) { o -> OwnerOrderCard(o) }
+              }
+            }
+
+            1 -> {
+              if (kitchens.isEmpty()) {
+                item { EmptyStateCard(Icons.Filled.VerifiedUser, "No kitchens to audit", "Registered cloud kitchens and FSSAI certificates appear here.") }
+              } else {
+                items(kitchens, key = { it.id }) { k ->
+                  Surface(shape = RoundedCornerShape(16.dp), color = PureWhite, border = BorderStroke(1.dp, Slate200), modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                          Text(k.name, style = MaterialTheme.typography.titleMedium, color = Slate900)
+                          Text("FSSAI ID: ${k.hygieneId} • ${k.area}", style = MaterialTheme.typography.bodySmall, color = Slate600)
+                        }
+                        StatusPill(
+                          text = k.fssaiVerifiedStatus,
+                          containerColor = when (k.fssaiVerifiedStatus) {
+                            "VERIFIED" -> Emerald100
+                            "FLAGGED" -> Crimson100
+                            else -> Amber100
+                          },
+                          contentColor = when (k.fssaiVerifiedStatus) {
+                            "VERIFIED" -> Emerald600
+                            "FLAGGED" -> Crimson700
+                            else -> Amber600
+                          },
+                        )
+                      }
+                      if (!k.fssaiCertBase64.isNullOrBlank()) {
+                        Base64ProofImage(
+                          base64 = k.fssaiCertBase64,
+                          contentDescription = "FSSAI certificate for ${k.name}",
+                          modifier = Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(12.dp)),
+                        )
+                      } else {
+                        Text("⚠ No FSSAI certificate photo uploaded yet.", style = MaterialTheme.typography.bodySmall, color = Crimson600)
+                      }
+                      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                          onClick = { vm.updateKitchenFssaiStatus(k.id, "VERIFIED") },
+                          colors = ButtonDefaults.buttonColors(containerColor = Emerald600),
+                          modifier = Modifier.weight(1f),
+                        ) { Text("Verify") }
+                        OutlinedButton(
+                          onClick = { vm.updateKitchenFssaiStatus(k.id, "FLAGGED") },
+                          colors = ButtonDefaults.outlinedButtonColors(contentColor = Crimson600),
+                          modifier = Modifier.weight(1f),
+                        ) { Text("Flag") }
+                      }
+                    }
                   }
                 }
               }
             }
-          }
-          if (orders.isEmpty()) {
-            item {
-              EmptyStateCard(Icons.Filled.ReceiptLong, "No orders yet", "Customer orders will stream here in real time.")
-            }
-          } else {
-            items(orders, key = { it.id }) { o ->
-              OwnerOrderCard(o)
+
+            2 -> {
+              if (kitchens.isEmpty()) {
+                item { EmptyStateCard(Icons.Filled.AccountBalanceWallet, "No merchant settlements", "Kitchen payout ledgers appear once kitchens are registered.") }
+              } else {
+                items(kitchens, key = { it.id }) { k ->
+                  val kOrders = orders.filter { it.kitchenId == k.id }
+                  val gross = kOrders.sumOf { it.subtotal }
+                  val penalties = disputes.filter { it.kitchenId == k.id && it.status == "VERIFIED_BREACH" }.sumOf { it.penaltyAmount }
+                  val pendingPenalties = disputes.filter { it.kitchenId == k.id && it.status == "PENDING" }.sumOf { it.penaltyAmount }
+                  val net = (gross - penalties).coerceAtLeast(0L)
+                  Surface(shape = RoundedCornerShape(16.dp), color = PureWhite, border = BorderStroke(1.dp, Slate200), modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(k.name, style = MaterialTheme.typography.titleMedium, color = Slate900)
+                        Text("Net: ₹$net", style = MaterialTheme.typography.titleMedium, color = Emerald600, fontWeight = FontWeight.Bold)
+                      }
+                      Text("Orders: ${kOrders.size} • Gross Sales: ₹$gross", style = MaterialTheme.typography.bodySmall, color = Slate700)
+                      Text("50% Breach Penalties Deducted: -₹$penalties", style = MaterialTheme.typography.bodySmall, color = Crimson600)
+                      if (pendingPenalties > 0L) {
+                        Text("Held / Pending Audit: ₹$pendingPenalties", style = MaterialTheme.typography.labelSmall, color = Amber600)
+                      }
+                    }
+                  }
+                }
+              }
             }
           }
         }
@@ -506,8 +629,8 @@ fun OwnerDashboard(
       ownerUid = profile.userId,
       busy = busy,
       onDismiss = { showAddKitchenDialog = false },
-      onSave = { name, ownerName, phone, hygiene, addr, area, pin, lat, lng, specialty, sig, eta, active ->
-        vm.saveKitchen(null, profile.userId, name, ownerName, phone, hygiene, addr, area, pin, lat, lng, specialty, sig, eta, active) {
+      onSave = { name, ownerName, phone, hygiene, addr, area, pin, lat, lng, specialty, sig, eta, active, fssaiCert ->
+        vm.saveKitchen(null, profile.userId, name, ownerName, phone, hygiene, addr, area, pin, lat, lng, specialty, sig, eta, active, fssaiCert) {
           showAddKitchenDialog = false
         }
       },

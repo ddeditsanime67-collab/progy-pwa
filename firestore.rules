@@ -62,6 +62,8 @@ service cloud.firestore {
         && (!('kitchenId' in data) || (data.kitchenId is string && data.kitchenId.size() <= 128))
         && (!('preferredBudget' in data) || (data.preferredBudget is int && data.preferredBudget >= 50 && data.preferredBudget <= 50000))
         && (!('dietaryPref' in data) || (data.dietaryPref is string && data.dietaryPref.size() <= 40))
+        && (!('selectedLanguage' in data) || (data.selectedLanguage in ['en', 'or']))
+        && (!('progyNetworkOptIn' in data) || data.progyNetworkOptIn is bool)
         && isValidTimestamp(data.createdAt)
         && isValidTimestamp(data.updatedAt);
     }
@@ -111,6 +113,8 @@ service cloud.firestore {
         && data.ratingCount is int && data.ratingCount >= 0 && data.ratingCount <= 1000000
         && data.etaMinutes is int && data.etaMinutes >= 5 && data.etaMinutes <= 180
         && data.active is bool
+        && (!('fssaiCertBase64' in data) || (data.fssaiCertBase64 is string && data.fssaiCertBase64.size() <= 350000))
+        && (!('fssaiVerifiedStatus' in data) || data.fssaiVerifiedStatus in ['PENDING', 'VERIFIED', 'FLAGGED'])
         && isValidTimestamp(data.createdAt)
         && isValidTimestamp(data.updatedAt);
     }
@@ -149,6 +153,7 @@ service cloud.firestore {
         && data.earnings is int && data.earnings >= 0 && data.earnings <= 100000000
         && data.onTimeStreak is int && data.onTimeStreak >= 0 && data.onTimeStreak <= 100000
         && data.active is bool
+        && (!('handlingProtocolAccepted' in data) || data.handlingProtocolAccepted is bool)
         && isValidTimestamp(data.createdAt)
         && isValidTimestamp(data.updatedAt);
     }
@@ -188,6 +193,10 @@ service cloud.firestore {
         && (!('sealRating' in data) || (data.sealRating is int && data.sealRating >= 1 && data.sealRating <= 5))
         && (!('speedRating' in data) || (data.speedRating is int && data.speedRating >= 1 && data.speedRating <= 5))
         && (!('ratingComment' in data) || (data.ratingComment is string && data.ratingComment.size() <= 240))
+        && (!('dispatchMode' in data) || data.dispatchMode in ['ON_DEMAND', 'SCHEDULED_LUNCH'])
+        && (!('thermalProtocol' in data) || data.thermalProtocol in ['FOIL_WRAP_TIGHT_ZONE', 'THERMAL_BAG_PRIORITY'])
+        && (!('foilWrapVerified' in data) || data.foilWrapVerified is bool)
+        && (!('scheduledSlot' in data) || (data.scheduledSlot is string && data.scheduledSlot.size() <= 60))
         && isValidTimestamp(data.createdAt)
         && isValidTimestamp(data.updatedAt);
     }
@@ -198,7 +207,7 @@ service cloud.firestore {
         && data.kitchenId is string && isValidId(data.kitchenId)
         && data.kitchenOwnerUid is string && data.kitchenOwnerUid.size() <= 128
         && (!('deliveryPartnerUid' in data) || (data.deliveryPartnerUid is string && data.deliveryPartnerUid.size() <= 128))
-        && data.reason in ['Spilled Food', 'Missing Items', 'Damaged Packaging']
+        && data.reason in ['Spilled Food', 'Missing Items', 'Damaged Packaging', 'Spoilage / Poor Preparation', 'Excessive Oiliness']
         && (!('details' in data) || (data.details is string && data.details.size() <= 240))
         && (!('proofImageBase64' in data) || (data.proofImageBase64 is string && data.proofImageBase64.size() <= 350000))
         && data.unconsumedConfirmed is bool
@@ -232,7 +241,8 @@ service cloud.firestore {
         && data.batchId is string && data.batchId.size() <= 60
         && data.tempCheck is string && data.tempCheck.size() <= 100
         && data.tamperSealCode is string && data.tamperSealCode.size() >= 3 && data.tamperSealCode.size() <= 30
-        && changed.hasOnly(['status', 'batchId', 'tempCheck', 'tamperSealCode', 'updatedAt']);
+        && (!('foilWrapVerified' in data) || data.foilWrapVerified is bool)
+        && changed.hasOnly(['status', 'batchId', 'tempCheck', 'tamperSealCode', 'foilWrapVerified', 'updatedAt']);
     }
 
     function isValidDeliveryOrderUpdate(data, prev, changed) {
@@ -286,7 +296,7 @@ service cloud.firestore {
           || (isValidPublicRole(incoming().role))
         )
         && incoming().keys().hasAll(['userId', 'email', 'displayName', 'phone', 'role', 'createdAt', 'updatedAt'])
-        && incoming().keys().hasOnly(['userId', 'email', 'displayName', 'phone', 'role', 'rank', 'kitchenId', 'preferredBudget', 'dietaryPref', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['userId', 'email', 'displayName', 'phone', 'role', 'rank', 'kitchenId', 'preferredBudget', 'dietaryPref', 'selectedLanguage', 'progyNetworkOptIn', 'createdAt', 'updatedAt'])
         && isValidUserProfile(incoming(), userId);
 
       // Non-owners can NEVER change their role or rank; Owner can manage roles, ranks, & kitchen assignments
@@ -297,11 +307,11 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && (
           (isOwner()
-            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'role', 'rank', 'kitchenId', 'preferredBudget', 'dietaryPref', 'updatedAt']))
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'role', 'rank', 'kitchenId', 'preferredBudget', 'dietaryPref', 'selectedLanguage', 'progyNetworkOptIn', 'updatedAt']))
           || (request.auth.uid == userId
             && incoming().role == existing().role
             && (!('rank' in incoming()) ? !('rank' in existing()) : ('rank' in existing() && incoming().rank == existing().rank))
-            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'kitchenId', 'preferredBudget', 'dietaryPref', 'updatedAt']))
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'kitchenId', 'preferredBudget', 'dietaryPref', 'selectedLanguage', 'progyNetworkOptIn', 'updatedAt']))
         );
 
       allow delete: if false;
@@ -359,7 +369,7 @@ service cloud.firestore {
         && isValidId(kitchenId)
         && (isOwner() || incoming().ownerUid == request.auth.uid)
         && incoming().keys().hasAll(['ownerUid', 'name', 'ownerName', 'phone', 'hygieneId', 'pickupAddress', 'area', 'pinCode', 'latitude', 'longitude', 'specialty', 'contractSigned', 'signature', 'rating', 'ratingCount', 'etaMinutes', 'active', 'createdAt', 'updatedAt'])
-        && incoming().keys().hasOnly(['ownerUid', 'name', 'ownerName', 'phone', 'hygieneId', 'pickupAddress', 'area', 'pinCode', 'latitude', 'longitude', 'specialty', 'contractSigned', 'signature', 'rating', 'ratingCount', 'etaMinutes', 'active', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['ownerUid', 'name', 'ownerName', 'phone', 'hygieneId', 'pickupAddress', 'area', 'pinCode', 'latitude', 'longitude', 'specialty', 'contractSigned', 'signature', 'rating', 'ratingCount', 'etaMinutes', 'active', 'fssaiCertBase64', 'fssaiVerifiedStatus', 'createdAt', 'updatedAt'])
         && isValidKitchen(incoming());
 
       allow update: if isSignedIn()
@@ -370,7 +380,7 @@ service cloud.firestore {
           isOwner()
           || (hasRole('KITCHEN') && existing().ownerUid == request.auth.uid
             && incoming().ownerUid == existing().ownerUid
-            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'ownerName', 'phone', 'hygieneId', 'pickupAddress', 'area', 'pinCode', 'latitude', 'longitude', 'specialty', 'contractSigned', 'signature', 'etaMinutes', 'active', 'updatedAt']))
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'ownerName', 'phone', 'hygieneId', 'pickupAddress', 'area', 'pinCode', 'latitude', 'longitude', 'specialty', 'contractSigned', 'signature', 'etaMinutes', 'active', 'fssaiCertBase64', 'updatedAt']))
           || (hasRole('CUSTOMER')
             && incoming().ownerUid == existing().ownerUid
             && incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'ratingCount', 'updatedAt']))
@@ -412,7 +422,7 @@ service cloud.firestore {
         && isValidId(partnerId)
         && request.auth.uid == partnerId
         && incoming().keys().hasAll(['userId', 'fullName', 'phone', 'vehicleType', 'licenseId', 'serviceArea', 'pinCode', 'contractSigned', 'signature', 'completedDeliveries', 'earnings', 'onTimeStreak', 'active', 'createdAt', 'updatedAt'])
-        && incoming().keys().hasOnly(['userId', 'fullName', 'phone', 'vehicleType', 'licenseId', 'serviceArea', 'pinCode', 'contractSigned', 'signature', 'completedDeliveries', 'earnings', 'onTimeStreak', 'active', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['userId', 'fullName', 'phone', 'vehicleType', 'licenseId', 'serviceArea', 'pinCode', 'contractSigned', 'signature', 'completedDeliveries', 'earnings', 'onTimeStreak', 'active', 'handlingProtocolAccepted', 'createdAt', 'updatedAt'])
         && isValidDeliveryPartner(incoming(), partnerId);
 
       allow update: if isSignedIn()
@@ -421,7 +431,7 @@ service cloud.firestore {
         && isValidDeliveryPartner(incoming(), partnerId)
         && incoming().userId == existing().userId
         && incoming().createdAt == existing().createdAt
-        && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'phone', 'vehicleType', 'licenseId', 'serviceArea', 'pinCode', 'contractSigned', 'signature', 'completedDeliveries', 'earnings', 'onTimeStreak', 'active', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'phone', 'vehicleType', 'licenseId', 'serviceArea', 'pinCode', 'contractSigned', 'signature', 'completedDeliveries', 'earnings', 'onTimeStreak', 'active', 'handlingProtocolAccepted', 'updatedAt']);
 
       allow delete: if false;
     }
@@ -452,7 +462,7 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/kitchens/$(incoming().kitchenId))
         && get(/databases/$(database)/documents/kitchens/$(incoming().kitchenId)).data.ownerUid == incoming().kitchenOwnerUid
         && incoming().keys().hasAll(['customerUid', 'customerName', 'customerPhone', 'kitchenId', 'kitchenName', 'kitchenOwnerUid', 'itemNames', 'itemsCount', 'subtotal', 'deliveryFee', 'gst', 'total', 'paymentMethod', 'pickupAddress', 'dropOffAddress', 'dropOffPinCode', 'dropOffLat', 'dropOffLng', 'distanceKm', 'status', 'tamperSealCode', 'sealVerified', 'batchId', 'tempCheck', 'createdAt', 'updatedAt'])
-        && incoming().keys().hasOnly(['customerUid', 'customerName', 'customerPhone', 'kitchenId', 'kitchenName', 'kitchenOwnerUid', 'deliveryPartnerUid', 'deliveryPartnerName', 'itemNames', 'itemsCount', 'subtotal', 'deliveryFee', 'gst', 'total', 'paymentMethod', 'pickupAddress', 'dropOffAddress', 'dropOffPinCode', 'dropOffLat', 'dropOffLng', 'distanceKm', 'status', 'tamperSealCode', 'sealVerified', 'batchId', 'tempCheck', 'foodRating', 'sealRating', 'speedRating', 'ratingComment', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['customerUid', 'customerName', 'customerPhone', 'kitchenId', 'kitchenName', 'kitchenOwnerUid', 'deliveryPartnerUid', 'deliveryPartnerName', 'itemNames', 'itemsCount', 'subtotal', 'deliveryFee', 'gst', 'total', 'paymentMethod', 'pickupAddress', 'dropOffAddress', 'dropOffPinCode', 'dropOffLat', 'dropOffLng', 'distanceKm', 'status', 'tamperSealCode', 'sealVerified', 'batchId', 'tempCheck', 'foodRating', 'sealRating', 'speedRating', 'ratingComment', 'dispatchMode', 'thermalProtocol', 'foilWrapVerified', 'scheduledSlot', 'createdAt', 'updatedAt'])
         && isValidOrder(incoming());
 
       allow update: if isSignedIn()

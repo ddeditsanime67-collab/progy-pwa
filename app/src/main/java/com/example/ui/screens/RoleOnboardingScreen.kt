@@ -30,9 +30,11 @@ fun RoleOnboardingScreen(
   initialDisplayName: String,
   staffOffer: StaffMemberDoc?,
   busy: Boolean,
+  onSwitchLanguage: () -> Unit = {},
   onRegister: (displayName: String, phone: String, role: UserRole, rank: String?, kitchenId: String?) -> Unit,
   onSignOut: () -> Unit,
 ) {
+  val s = com.example.i18n.LocalProgyStrings.current
   val isOwner = email.trim().lowercase() == OWNER_EMAIL
   var displayName by remember(initialDisplayName, staffOffer) {
     mutableStateOf(staffOffer?.fullName?.ifBlank { initialDisplayName } ?: initialDisplayName)
@@ -67,15 +69,16 @@ fun RoleOnboardingScreen(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
       ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
           NavaratnaBrandMark(size = 38.dp)
           Column {
-            Text("Complete Your Account", style = MaterialTheme.typography.headlineMedium, color = Slate900)
+            Text(s.completeAccount, style = MaterialTheme.typography.headlineMedium, color = Slate900)
             Text(email, style = MaterialTheme.typography.bodySmall, color = Slate600)
           }
         }
-        TextButton(onClick = onSignOut) {
-          Text("Sign out")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          TextButton(onClick = onSwitchLanguage) { Text(s.switchLangShort, fontWeight = FontWeight.Bold) }
+          TextButton(onClick = onSignOut) { Text(s.signOut) }
         }
       }
 
@@ -132,12 +135,12 @@ fun RoleOnboardingScreen(
         modifier = Modifier.fillMaxWidth(),
       ) {
         Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-          Text("Account Details", style = MaterialTheme.typography.titleLarge, color = Slate900)
+          Text(s.accountDetails, style = MaterialTheme.typography.titleLarge, color = Slate900)
 
           OutlinedTextField(
             value = displayName,
             onValueChange = { displayName = it },
-            label = { Text("Full Name") },
+            label = { Text(s.fullName) },
             leadingIcon = { Icon(Icons.Filled.Person, contentDescription = null) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth().testTag("onboard_name_input"),
@@ -146,7 +149,7 @@ fun RoleOnboardingScreen(
           OutlinedTextField(
             value = phone,
             onValueChange = { phone = it },
-            label = { Text("Mobile Number") },
+            label = { Text(s.mobileNumber) },
             leadingIcon = { Icon(Icons.Filled.Phone, contentDescription = null) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth().testTag("onboard_phone_input"),
@@ -154,7 +157,7 @@ fun RoleOnboardingScreen(
 
           if (!isOwner && staffOffer == null) {
             Spacer(Modifier.height(4.dp))
-            Text("Choose Your Section (Permanent)", style = MaterialTheme.typography.titleMedium, color = Slate900)
+            Text(s.chooseSection, style = MaterialTheme.typography.titleMedium, color = Slate900)
             Text(
               "For security, your account is locked to one section. Customers cannot access Kitchen or Delivery tools unless promoted by the Owner.",
               style = MaterialTheme.typography.bodySmall,
@@ -164,22 +167,22 @@ fun RoleOnboardingScreen(
             RoleOptionCard(
               selected = selectedRole == UserRole.CUSTOMER,
               icon = Icons.Filled.Restaurant,
-              title = "Customer",
-              desc = "Browse company kitchens, daily specials, auto nearest-kitchen routing, track seals & fair returns.",
+              title = s.roleCustomer,
+              desc = "Browse company kitchens, dual-mode heat delivery, track seals & 50% cashback dispute protection.",
               onClick = { selectedRole = UserRole.CUSTOMER },
             )
             RoleOptionCard(
               selected = selectedRole == UserRole.KITCHEN,
               icon = Icons.Filled.SoupKitchen,
-              title = "Cloud Kitchen Partner",
-              desc = "Register your kitchen, sign the quality contract, post daily food specials & update menus live.",
+              title = s.roleKitchen,
+              desc = "Upload FSSAI certificate, accept automated 50% penalty contract, manage daily specials & thermal dispatch.",
               onClick = { selectedRole = UserRole.KITCHEN },
             )
             RoleOptionCard(
               selected = selectedRole == UserRole.DELIVERY,
               icon = Icons.Filled.DeliveryDining,
-              title = "Delivery Partner",
-              desc = "Accept sealed pickups, verify tamper seals, complete deliveries & audit return claims.",
+              title = s.roleDelivery,
+              desc = "Complete physical handling intake, verify seals/foil wraps/thermal bags & prevent spills in transit.",
               onClick = { selectedRole = UserRole.DELIVERY },
             )
           }
@@ -214,10 +217,10 @@ fun RoleOnboardingScreen(
             } else {
               Text(
                 text = when (selectedRole) {
-                  UserRole.OWNER -> "Enter Owner Console"
-                  UserRole.KITCHEN -> "Register as Cloud Kitchen"
-                  UserRole.DELIVERY -> "Register as Delivery Partner"
-                  UserRole.CUSTOMER -> "Start Ordering on Progy"
+                  UserRole.OWNER -> s.enterOwner
+                  UserRole.KITCHEN -> s.registerKitchen
+                  UserRole.DELIVERY -> s.registerDelivery
+                  UserRole.CUSTOMER -> s.startOrdering
                 },
                 fontWeight = FontWeight.Bold,
               )

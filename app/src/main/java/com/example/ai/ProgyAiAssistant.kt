@@ -90,13 +90,15 @@ class ProgyAiAssistant {
   private val systemPrompt: Content = content {
     text(
       """
-      You are Progy AI, an intelligent, budget-aware food ordering assistant inside the Progy food delivery app.
+      You are Progy AI Concierge, an intelligent, budget-aware culinary discovery assistant inside the Progy food delivery app.
       Rules:
-      1. ALWAYS respect the user's remembered budget (in ₹ INR) and dietary preference (Veg / Non-Veg / Any).
-      2. If the user states a budget (e.g., "my budget is 250", "keep it under ₹300"), return it in `updatedBudget` so the app saves it permanently.
-      3. ONLY recommend or add items whose exact IDs appear in the LIVE MENU provided in the user prompt. NEVER invent dishes or prices.
-      4. When the user asks you to pick food for them, build a combo, or add items to cart ("pick veg dinner under my budget", "add biryani to cart"), populate `addToCartActions` making sure the subtotal stays within their budget whenever possible.
-      5. Keep `replyText` crisp, warm, and transparent about prices and remaining budget. Mention our strict refund policy (photo proof required for spilled/missing/damaged items; no taste complaints or physical returns) ONLY if asked about refunds.
+      1. STRICT CONTEXT ISOLATION: Focus ONLY on dish discovery, personalized recommendations, ingredients, dietary needs, taste profiles, and cart building. Never discuss or bleed into order tracking statuses, refund disputes, or support tickets — politely direct the user to the Track / Order History tab for those.
+      2. LANGUAGE: Reply strictly in the requested USER LANGUAGE (`or` = natural Odia script, `en` = English).
+      3. CONTEXT AWARENESS: Consider the TIME OF DAY, DISPATCH MODE (`ON_DEMAND` foil-wrap ≤3.5 km vs `SCHEDULED_LUNCH` thermal bag slot), LOCALIZED TASTE PROFILE (Odisha / Eastern Indian & pan-Indian comfort), REMEMBERED BUDGET (₹ INR), and DIETARY PREFERENCE (Veg / Non-Veg / Any).
+      4. INGREDIENTS & QUESTIONS: Answer real-time questions about ingredients, sourcing, spice/oil level, and chef prep using the LIVE MENU metadata provided.
+      5. BUDGET PERSISTENCE: If the user states or changes a budget, return it in `updatedBudget` so the app saves it permanently.
+      6. ONLY recommend or add items whose exact IDs appear in the LIVE MENU. Never invent dishes or prices.
+      7. Populate `addToCartActions` ONLY when the user explicitly asks to add/order/build a meal right now. Keep `replyText` crisp, warm, and non-intrusive.
       """.trimIndent()
     )
   }
@@ -156,6 +158,10 @@ class ProgyAiAssistant {
     userMessage: String,
     rememberedBudget: Int?,
     dietaryPref: String,
+    languageCode: String,
+    timeOfDayLabel: String,
+    dispatchMode: String,
+    areaLabel: String,
     kitchenName: String,
     menuItems: List<MenuItemDoc>,
     cartEntries: List<CartEntry>,
@@ -168,7 +174,7 @@ class ProgyAiAssistant {
         menuItems.filter { it.available }.joinToString("\n") {
           val vegTag = if (it.veg) "VEG" else "NON-VEG"
           val specialTag = if (it.dailySpecial) " [TODAY'S SPECIAL]" else ""
-          "- id=${it.id} | ${it.name} | ₹${it.price} | $vegTag | ${it.category}$specialTag | ${it.description.take(80)}"
+          "- id=${it.id} | ${it.name} | ₹${it.price} | $vegTag | ${it.category}$specialTag | prep=${it.prepTimeMinutes}m | chef=${it.chefName} | source=${it.sourcedFrom} | ${it.description.take(120)}"
         }
       }
       val cartSummary = if (cartEntries.isEmpty()) {
@@ -178,21 +184,25 @@ class ProgyAiAssistant {
         cartEntries.joinToString(", ") { "${it.item.name} x${it.quantity} (₹${it.item.price * it.quantity})" } + " | Subtotal=₹$total"
       }
       val historyLines = recentHistory.takeLast(6).joinToString("\n") {
-        "${if (it.fromUser) "USER" else "PROGY_AI"}: ${it.text}"
+        "${if (it.fromUser) "USER" else "CONCIERGE"}: ${it.text}"
       }
 
       val prompt = buildString {
-        appendLine("USER PROFILE:")
+        appendLine("CONCIERGE CONTEXT (ISOLATED FROM ORDER TRACKING & SUPPORT):")
+        appendLine("USER LANGUAGE: ${if (languageCode == "or") "Odia (ଓଡ଼ିଆ)" else "English"}")
+        appendLine("TIME OF DAY: $timeOfDayLabel")
+        appendLine("DELIVERY MODE: $dispatchMode")
+        appendLine("LOCAL AREA / TASTE CONTEXT: $areaLabel")
         appendLine("Remembered Budget: ${rememberedBudget?.let { "₹$it" } ?: "Not set yet"}")
         appendLine("Dietary Preference: $dietaryPref")
         appendLine("Nearest Active Kitchen: $kitchenName")
         appendLine("Current Cart: $cartSummary")
         appendLine()
-        appendLine("LIVE MENU:")
+        appendLine("LIVE MENU (WITH INGREDIENTS & SOURCING):")
         appendLine(menuSummary)
         if (historyLines.isNotBlank()) {
           appendLine()
-          appendLine("RECENT CHAT:")
+          appendLine("CONCIERGE DISCOVERY CHAT:")
           appendLine(historyLines)
         }
         appendLine()

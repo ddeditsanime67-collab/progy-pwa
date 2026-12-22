@@ -5,7 +5,7 @@
   const APK_FILE = './progy-android.apk';
   const APK_FILENAME = 'Progy.apk';
   const APK_SIZE_LABEL = '35 MB';
-  const APK_SHA256 = '9592f2b01f9bf496b2ba7149160b970fd3f8d7a85e022d7d10fc436ce5e790e6';
+  const APK_SHA256 = '414b0855e4332c4c1f2539098d2d6304b246258cb05081edd0cf8dc390f22637';
   const DELIVERY_FEE = 29;
   const FREE_DELIVERY_THRESHOLD = 499;
   const GST_RATE = 0.05;
@@ -29,6 +29,8 @@
     'Spilled Food',
     'Missing Items',
     'Damaged Packaging',
+    'Spoilage / Poor Preparation',
+    'Excessive Oiliness',
   ];
 
   const DAILY_TEMPLATES = [

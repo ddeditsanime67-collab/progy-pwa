@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -15,22 +18,28 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.*
+import com.example.i18n.LocalProgyStrings
 import com.example.ui.components.*
 import com.example.ui.theme.*
 import com.example.viewmodel.ProgyViewModel
+import kotlinx.coroutines.launch
 
 @Composable
 fun KitchenDashboard(
   vm: ProgyViewModel,
   profile: UserProfile,
+  onToggleLanguage: () -> Unit = {},
   onSignOut: () -> Unit,
 ) {
+  val s = LocalProgyStrings.current
   val kitchensState by vm.kitchens.collectAsStateWithLifecycle()
   val allKitchens = (kitchensState as? UiState.Success)?.data.orEmpty()
   val myKitchen = remember(allKitchens, profile) {
@@ -57,17 +66,18 @@ fun KitchenDashboard(
     topBar = {
       ProgyTopBar(
         profile = profile,
-        subtitle = myKitchen?.name ?: "Set up your Cloud Kitchen",
+        subtitle = myKitchen?.name ?: s.registerKitchenTitle,
+        onToggleLanguage = onToggleLanguage,
         onSignOut = onSignOut,
       )
     },
     containerColor = WarmCanvas,
     bottomBar = {
       NavigationBar(containerColor = PureWhite) {
-        NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Filled.RestaurantMenu, contentDescription = "Daily Menu") }, label = { Text("Menu") })
-        NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Filled.ReceiptLong, contentDescription = "Orders") }, label = { Text("Orders") })
-        NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Filled.AccountBalanceWallet, contentDescription = "Ledger") }, label = { Text("Ledger") })
-        NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Filled.Storefront, contentDescription = "Kitchen") }, label = { Text("Kitchen") })
+        NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Filled.RestaurantMenu, contentDescription = s.kTabMenu) }, label = { Text(s.kTabMenu) })
+        NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Filled.ReceiptLong, contentDescription = s.kTabOrders) }, label = { Text(s.kTabOrders) })
+        NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Filled.AccountBalanceWallet, contentDescription = s.kTabLedger) }, label = { Text(s.kTabLedger) })
+        NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Filled.Storefront, contentDescription = s.kTabKitchen) }, label = { Text(s.kTabKitchen) })
       }
     },
     floatingActionButton = {
@@ -75,7 +85,7 @@ fun KitchenDashboard(
         ExtendedFloatingActionButton(
           onClick = { editingMenuItem = null; showMenuForm = true },
           icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-          text = { Text("Add Daily Food") },
+          text = { Text(s.addDailyFood) },
           containerColor = Saffron600,
           contentColor = PureWhite,
           modifier = Modifier.testTag("kitchen_add_food_fab"),
@@ -242,15 +252,35 @@ fun KitchenDashboard(
                     Switch(checked = myKitchen.active, onCheckedChange = { vm.toggleKitchenActive(myKitchen.id, it) })
                   }
                   ContractVerifiedBadge()
+                  StatusPill(
+                    text = "FSSAI Audit: ${myKitchen.fssaiVerifiedStatus}",
+                    containerColor = when (myKitchen.fssaiVerifiedStatus) {
+                      "VERIFIED" -> Emerald100
+                      "FLAGGED" -> Crimson100
+                      else -> Amber100
+                    },
+                    contentColor = when (myKitchen.fssaiVerifiedStatus) {
+                      "VERIFIED" -> Emerald600
+                      "FLAGGED" -> Crimson700
+                      else -> Amber600
+                    },
+                  )
                   Text("Specialty: ${myKitchen.specialty}", style = MaterialTheme.typography.bodyMedium, color = Slate700)
                   Text("FSSAI/Hygiene ID: ${myKitchen.hygieneId}", style = MaterialTheme.typography.bodySmall, color = Slate600)
+                  if (!myKitchen.fssaiCertBase64.isNullOrBlank()) {
+                    Base64ProofImage(
+                      base64 = myKitchen.fssaiCertBase64,
+                      contentDescription = "Uploaded FSSAI certificate",
+                      modifier = Modifier.fillMaxWidth().height(120.dp).clip(RoundedCornerShape(12.dp)),
+                    )
+                  }
                   Text("Pickup: ${myKitchen.pickupAddress}", style = MaterialTheme.typography.bodySmall, color = Slate600)
                   Text("Coordinates: ${myKitchen.latitude}, ${myKitchen.longitude}", style = MaterialTheme.typography.bodySmall, color = Slate500)
                   Text("Signed by: ${myKitchen.signature}", style = MaterialTheme.typography.labelMedium, color = Emerald600)
                   OutlinedButton(onClick = { showKitchenForm = true }) {
                     Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Edit Kitchen & Contract")
+                    Text("Edit Kitchen & FSSAI")
                   }
                 }
               }
@@ -271,8 +301,8 @@ fun KitchenDashboard(
       ownerUid = profile.userId,
       busy = busy,
       onDismiss = { showKitchenForm = false },
-      onSave = { name, ownerName, phone, hygiene, addr, area, pin, lat, lng, spec, sig, eta, active ->
-        vm.saveKitchen(myKitchen?.id, profile.userId, name, ownerName, phone, hygiene, addr, area, pin, lat, lng, spec, sig, eta, active) {
+      onSave = { name, ownerName, phone, hygiene, addr, area, pin, lat, lng, spec, sig, eta, active, fssaiCert ->
+        vm.saveKitchen(myKitchen?.id, profile.userId, name, ownerName, phone, hygiene, addr, area, pin, lat, lng, spec, sig, eta, active, fssaiCert) {
           showKitchenForm = false
         }
       },
@@ -302,8 +332,8 @@ fun KitchenDashboard(
       order = ord,
       busy = busy,
       onDismiss = { sealingOrder = null },
-      onConfirm = { batch, temp, sealCode ->
-        vm.advanceKitchenOrder(ord.id, OrderStatus.READY_FOR_PICKUP, batch, temp, sealCode) {
+      onConfirm = { batch, temp, sealCode, foilVerified ->
+        vm.advanceKitchenOrder(ord.id, OrderStatus.READY_FOR_PICKUP, batch, temp, sealCode, foilVerified) {
           sealingOrder = null
         }
       },
@@ -380,8 +410,13 @@ private fun KitchenOrderCard(
       }
       Text(order.itemNames.joinToString(", "), style = MaterialTheme.typography.bodyMedium, color = Slate800)
       Text("Drop-off (${order.distanceKm} km): ${order.dropOffAddress}", style = MaterialTheme.typography.bodySmall, color = Slate600)
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
         StatusPill(status.label, Saffron50, Saffron700)
+        if (order.isScheduledLunch) {
+          StatusPill("THERMAL PRIORITY ${order.scheduledSlot?.let { "• $it" }.orEmpty()}", Amber100, Amber600, Icons.Filled.LocalFireDepartment)
+        } else {
+          StatusPill("ON-DEMAND • FOIL WRAP", SkyInfoContainer, SkyInfo, Icons.Filled.Bolt)
+        }
         if (order.tamperSealCode != "PENDING") {
           StatusPill("Seal: ${order.tamperSealCode}", Emerald100, Emerald600, Icons.Filled.Lock)
         }
@@ -389,7 +424,7 @@ private fun KitchenOrderCard(
       when (status) {
         OrderStatus.PLACED -> Button(onClick = { onAdvance(OrderStatus.ACCEPTED) }, modifier = Modifier.fillMaxWidth()) { Text("Accept Order") }
         OrderStatus.ACCEPTED -> Button(onClick = { onAdvance(OrderStatus.PREPARING) }, modifier = Modifier.fillMaxWidth()) { Text("Start Preparing Fresh") }
-        OrderStatus.PREPARING -> Button(onClick = { onAdvance(OrderStatus.READY_FOR_PICKUP) }, modifier = Modifier.fillMaxWidth()) { Text("Quality Check & Seal Bag") }
+        OrderStatus.PREPARING -> Button(onClick = { onAdvance(OrderStatus.READY_FOR_PICKUP) }, modifier = Modifier.fillMaxWidth()) { Text(if (order.isScheduledLunch) "Thermal Check & Seal Bag" else "Foil Wrap & Seal Bag") }
         OrderStatus.QUALITY_CHECKED -> Button(onClick = { onAdvance(OrderStatus.READY_FOR_PICKUP) }, modifier = Modifier.fillMaxWidth()) { Text("Mark Ready for Pickup") }
         else -> Text("Handed over / in transit", style = MaterialTheme.typography.labelMedium, color = Emerald600)
       }
@@ -402,25 +437,45 @@ private fun SealAndTempDialog(
   order: OrderDoc,
   busy: Boolean,
   onDismiss: () -> Unit,
-  onConfirm: (batchId: String, tempCheck: String, sealCode: String) -> Unit,
+  onConfirm: (batchId: String, tempCheck: String, sealCode: String, foilWrapVerified: Boolean) -> Unit,
 ) {
   var batch by remember { mutableStateOf(order.batchId.ifBlank { "PRG-${System.currentTimeMillis() % 10000}" }) }
-  var temp by remember { mutableStateOf("68°C Hot Sealed") }
+  var temp by remember {
+    mutableStateOf(
+      if (order.isScheduledLunch) "72°C Thermal Bag Priority" else "70°C Food-Grade Foil Wrapped"
+    )
+  }
   var seal by remember { mutableStateOf("PRG-${(1000..9999).random()}") }
+  var heatCheckConfirmed by remember { mutableStateOf(false) }
 
   AlertDialog(
     onDismissRequest = onDismiss,
-    title = { Text("Quality Check & Tamper Seal") },
+    title = { Text(if (order.isScheduledLunch) "Thermal Retention & Seal" else "Foil Wrap & Tamper Seal") },
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Enter the batch verification and tamper-evident seal code attached to the bag.", style = MaterialTheme.typography.bodySmall, color = Slate600)
+        Text(
+          if (order.isScheduledLunch) {
+            "Scheduled Daily Lunch: Confirm thermal-retention bag packing before rider pickup."
+          } else {
+            "On-Demand (≤ 3.5 km zone): Decoupled from thermal bags — confirm food-grade foil wrapping to guarantee heat."
+          },
+          style = MaterialTheme.typography.bodySmall,
+          color = Slate600,
+        )
         OutlinedTextField(value = batch, onValueChange = { batch = it }, label = { Text("Batch ID") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = temp, onValueChange = { temp = it }, label = { Text("Temperature Check") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = seal, onValueChange = { seal = it }, label = { Text("Tamper Seal Code") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Checkbox(checked = heatCheckConfirmed, onCheckedChange = { heatCheckConfirmed = it })
+          Text(
+            if (order.isScheduledLunch) "Thermal retention bag verified & sealed" else "Food-grade foil wrap applied & sealed",
+            style = MaterialTheme.typography.bodySmall,
+          )
+        }
       }
     },
     confirmButton = {
-      Button(onClick = { onConfirm(batch, temp, seal) }, enabled = !busy) { Text("Seal & Ready for Pickup") }
+      Button(onClick = { onConfirm(batch, temp, seal, !order.isScheduledLunch && heatCheckConfirmed) }, enabled = heatCheckConfirmed && !busy) { Text("Seal & Ready for Pickup") }
     },
     dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
   )
@@ -432,8 +487,12 @@ fun KitchenFormDialog(
   ownerUid: String,
   busy: Boolean,
   onDismiss: () -> Unit,
-  onSave: (String, String, String, String, String, String, String, Double, Double, String, String, Int, Boolean) -> Unit,
+  onSave: (String, String, String, String, String, String, String, Double, Double, String, String, Int, Boolean, String?) -> Unit,
 ) {
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  val s = LocalProgyStrings.current
+
   var name by remember { mutableStateOf(existing?.name ?: "") }
   var ownerName by remember { mutableStateOf(existing?.ownerName ?: "") }
   var phone by remember { mutableStateOf(existing?.phone ?: "") }
@@ -446,16 +505,54 @@ fun KitchenFormDialog(
   var signature by remember { mutableStateOf(existing?.signature ?: "") }
   var agreed by remember { mutableStateOf(existing?.contractSigned ?: false) }
   var active by remember { mutableStateOf(existing?.active ?: true) }
+  var fssaiCertBase64 by remember { mutableStateOf(existing?.fssaiCertBase64) }
+  var compressingCert by remember { mutableStateOf(false) }
+
+  val certPicker = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.PickVisualMedia()
+  ) { uri ->
+    if (uri != null) {
+      compressingCert = true
+      scope.launch {
+        fssaiCertBase64 = compressProofPhotoToBase64(context, uri)
+        compressingCert = false
+      }
+    }
+  }
 
   AlertDialog(
     onDismissRequest = onDismiss,
-    title = { Text(if (existing == null) "Register Cloud Kitchen" else "Edit Kitchen Profile") },
+    title = { Text(if (existing == null) s.registerKitchenTitle else "Edit Kitchen & FSSAI") },
     text = {
       Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Kitchen Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = ownerName, onValueChange = { ownerName = it }, label = { Text("Head Chef / Manager Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Kitchen Phone") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = hygieneId, onValueChange = { hygieneId = it }, label = { Text("FSSAI / Hygiene ID") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = hygieneId, onValueChange = { hygieneId = it }, label = { Text("FSSAI License Number") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+
+        // Mandatory FSSAI Certificate Upload (Zero-Permission Photo Picker)
+        OutlinedButton(
+          onClick = { certPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+          modifier = Modifier.fillMaxWidth().testTag("upload_fssai_cert_button"),
+        ) {
+          Icon(Icons.Filled.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
+          Spacer(Modifier.width(8.dp))
+          Text(
+            when {
+              compressingCert -> "Processing certificate…"
+              !fssaiCertBase64.isNullOrBlank() -> s.fssaiAttachedLabel
+              else -> s.fssaiUploadLabel
+            }
+          )
+        }
+        fssaiCertBase64?.takeIf { it.isNotBlank() }?.let { b64 ->
+          Base64ProofImage(
+            base64 = b64,
+            contentDescription = "FSSAI certificate preview",
+            modifier = Modifier.fillMaxWidth().height(110.dp).clip(RoundedCornerShape(10.dp)),
+          )
+        }
+
         OutlinedTextField(value = pickupAddress, onValueChange = { pickupAddress = it }, label = { Text("Full Pickup Address") }, modifier = Modifier.fillMaxWidth())
         Text("Area Preset (sets routing coordinates)", style = MaterialTheme.typography.labelMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
@@ -472,7 +569,7 @@ fun KitchenFormDialog(
         ContractClauseCard(ProgyContracts.KITCHEN_CONTRACT_TITLE, ProgyContracts.KITCHEN_CONTRACT_CLAUSES)
         Row(verticalAlignment = Alignment.CenterVertically) {
           Checkbox(checked = agreed, onCheckedChange = { agreed = it })
-          Text("I accept the 50% quality breach penalty & sealing terms.", style = MaterialTheme.typography.bodySmall)
+          Text(s.kitchenAgreementCheck, style = MaterialTheme.typography.bodySmall)
         }
         OutlinedTextField(value = signature, onValueChange = { signature = it }, label = { Text("Digital Signature (Type Full Name)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
@@ -485,12 +582,12 @@ fun KitchenFormDialog(
       Button(
         onClick = {
           val (lat, lng) = GeoRouting.coordsForPinOrArea(pinCode, area)
-          onSave(name, ownerName, phone, hygieneId, pickupAddress, area, pinCode, lat, lng, specialty, signature, etaText.toIntOrNull() ?: 25, active)
+          onSave(name, ownerName, phone, hygieneId, pickupAddress, area, pinCode, lat, lng, specialty, signature, etaText.toIntOrNull() ?: 25, active, fssaiCertBase64)
         },
-        enabled = agreed && !busy,
+        enabled = agreed && !compressingCert && !fssaiCertBase64.isNullOrBlank() && !busy,
       ) { Text("Save Kitchen") }
     },
-    dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    dismissButton = { TextButton(onClick = onDismiss) { Text(s.cancel) } },
   )
 }
 

@@ -30,9 +30,10 @@ import com.example.ui.theme.*
 import kotlinx.coroutines.launch
 
 @Composable
-fun AuthScreen() {
+fun AuthScreen(onSwitchLanguage: () -> Unit = {}) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
+  val s = com.example.i18n.LocalProgyStrings.current
   var isLoading by remember { mutableStateOf(false) }
   var errorText by remember { mutableStateOf<String?>(null) }
 
@@ -122,13 +123,28 @@ fun AuthScreen() {
           modifier = Modifier.padding(22.dp),
           verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text(
+              text = s.signInTitle,
+              style = MaterialTheme.typography.headlineMedium,
+              color = Slate900,
+              modifier = Modifier.weight(1f),
+            )
+            OutlinedButton(
+              onClick = onSwitchLanguage,
+              contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+            ) {
+              Icon(Icons.Filled.Language, contentDescription = null, modifier = Modifier.size(16.dp))
+              Spacer(Modifier.width(4.dp))
+              Text(s.switchLangShort, style = MaterialTheme.typography.labelMedium)
+            }
+          }
           Text(
-            text = "Sign in to Progy",
-            style = MaterialTheme.typography.headlineMedium,
-            color = Slate900,
-          )
-          Text(
-            text = "Your Google account permanently maps to your assigned section — Customer, Cloud Kitchen, Delivery Partner, or Company Owner.",
+            text = s.signInDesc,
             style = MaterialTheme.typography.bodyMedium,
             color = Slate600,
           )
@@ -179,7 +195,7 @@ fun AuthScreen() {
           modifier = Modifier.padding(18.dp),
           verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-          Text("Why Progy?", style = MaterialTheme.typography.titleMedium, color = Slate900)
+          Text(s.whyProgy, style = MaterialTheme.typography.titleMedium, color = Slate900)
           TrustRow(Icons.Filled.LocationOn, Emerald600, "Automatic Nearest Kitchen", "Orders route straight to the closest active company kitchen.")
           TrustRow(Icons.Filled.Lock, Saffron600, "Strictly Separated Roles", "Customers cannot access Kitchen, Delivery, or Owner tools.")
           TrustRow(Icons.Filled.QrCode2, Amber600, "Daily Fresh Menus & Seals", "Kitchens update daily specials, batch IDs, and tamper seals live.")

@@ -30,14 +30,18 @@ import com.example.ui.theme.*
 fun AiFoodAssistantSheet(
   profile: UserProfile,
   kitchen: KitchenDoc?,
+  dispatchModeLabel: String,
   messages: List<AiChatMessage>,
   loading: Boolean,
   errorText: String?,
   onSend: (String) -> Unit,
   onAddItem: (MenuItemDoc) -> Unit,
   onSaveQuickBudget: (Int) -> Unit,
+  onClearChat: () -> Unit,
   onDismiss: () -> Unit,
 ) {
+  val lang = com.example.i18n.LocalAppLanguage.current
+  val s = com.example.i18n.LocalProgyStrings.current
   var prompt by remember { mutableStateOf("") }
   var showBudgetEdit by remember { mutableStateOf(false) }
   var budgetInput by remember(profile.preferredBudget) {
@@ -57,25 +61,34 @@ fun AiFoodAssistantSheet(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
         Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = Saffron600)
         Column {
-          Text("Progy AI Food Picker", style = MaterialTheme.typography.titleLarge, color = Slate900, fontWeight = FontWeight.Bold)
-          Text("Powered by Gemini • Remembers your budget & acts on requests", style = MaterialTheme.typography.labelSmall, color = Slate600)
+          Text(s.askConciergeTitle, style = MaterialTheme.typography.titleMedium, color = Slate900, fontWeight = FontWeight.Bold)
+          Text(
+            if (lang == com.example.i18n.AppLanguage.OR) "ଆଲଗା ଡିସ୍କଭରି ଚାଟ୍ • ଅର୍ଡର ଟ୍ରାକିଂ ଠାରୁ ମୁକ୍ତ" else "Isolated discovery context • Separate from order tracking",
+            style = MaterialTheme.typography.labelSmall,
+            color = Emerald600,
+          )
         }
       }
-      IconButton(onClick = onDismiss) {
-        Icon(Icons.Filled.Close, contentDescription = "Close AI Assistant")
+      Row {
+        if (messages.isNotEmpty()) {
+          TextButton(onClick = onClearChat) { Text(if (lang == com.example.i18n.AppLanguage.OR) "ସଫା" else "Reset") }
+        }
+        IconButton(onClick = onDismiss) {
+          Icon(Icons.Filled.Close, contentDescription = "Close AI Concierge")
+        }
       }
     }
 
-    // Remembered Budget + Diet Row
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    // Remembered Budget + Diet + Dispatch Mode Row
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.horizontalScroll(rememberScrollState())) {
       AssistChip(
         onClick = { showBudgetEdit = !showBudgetEdit },
         leadingIcon = { Icon(Icons.Filled.Savings, contentDescription = null, modifier = Modifier.size(16.dp)) },
         label = {
-          Text(profile.preferredBudget?.let { "Budget: ₹$it (Saved)" } ?: "Set Budget")
+          Text(profile.preferredBudget?.let { "Budget: ₹$it" } ?: "Set Budget")
         },
         modifier = Modifier.testTag("ai_budget_chip"),
       )
@@ -84,6 +97,7 @@ fun AiFoodAssistantSheet(
         containerColor = Emerald50,
         contentColor = Emerald600,
       )
+      StatusPill(dispatchModeLabel, Saffron50, Saffron700)
       if (kitchen != null) {
         StatusPill(kitchen.area.substringBefore(","), Slate100, Slate700)
       }
@@ -105,19 +119,26 @@ fun AiFoodAssistantSheet(
               showBudgetEdit = false
             }
           }
-        ) { Text("Save") }
+        ) { Text(s.save) }
       }
     }
 
     // Quick Action Prompts
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-      val quickPrompts = listOf(
-        "Pick a meal under my budget & add it to cart",
-        "Remember my budget is ₹250 and I'm Veg",
-        "Show today's specials",
-        "Build a filling dinner & go to checkout",
-        "Clear my cart",
-      )
+      val quickPrompts = if (lang == com.example.i18n.AppLanguage.OR) {
+        listOf(
+          "ମୋ ବଜେଟ୍ ଭିତରେ ଭଲ ଖାଦ୍ୟ ପରାମର୍ଶ ଦିଅ",
+          "ଆଜିର ସ୍ପେଶାଲ୍ ଖାଦ୍ୟରେ କ'ଣ ସାମଗ୍ରୀ ଅଛି?",
+          "ମୋ ବଜେଟ୍ ₹250 ଏବଂ ଶାକାହାରୀ ସେଭ୍ କର",
+        )
+      } else {
+        listOf(
+          "Recommend a dish for this time of day under my budget",
+          "What ingredients are in today's specials?",
+          "Remember my budget is ₹250 and I'm Veg",
+          "Suggest a lighter, less-oily meal & add to cart",
+        )
+      }
       quickPrompts.forEach { qp ->
         SuggestionChip(
           onClick = { onSend(qp) },

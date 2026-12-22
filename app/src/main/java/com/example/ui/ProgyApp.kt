@@ -13,6 +13,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.auth.GoogleAuthHelper
 import com.example.data.*
+import com.example.i18n.*
 import com.example.ui.screens.*
 import com.example.ui.theme.Saffron600
 import com.example.viewmodel.ProgyViewModel
@@ -24,6 +25,9 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun ProgyApp() {
+  val context = LocalContext.current
+  var hasChosenLang by remember { mutableStateOf(LanguagePrefs.hasChosenLanguage(context)) }
+  var selectedLanguage by remember { mutableStateOf(LanguagePrefs.getLanguage(context)) }
   var currentUser by remember { mutableStateOf<FirebaseUser?>(Firebase.auth.currentUser) }
 
   DisposableEffect(Unit) {
@@ -36,18 +40,45 @@ fun ProgyApp() {
     }
   }
 
-  val user = currentUser
-  if (user == null) {
-    AuthScreen()
-  } else {
-    key(user.uid) {
-      AuthenticatedProgyShell(user = user)
+  val onChangeLanguage: (AppLanguage) -> Unit = { lang ->
+    LanguagePrefs.setLanguage(context, lang)
+    selectedLanguage = lang
+    hasChosenLang = true
+  }
+
+  val strings = remember(selectedLanguage) { ProgyStrings(selectedLanguage) }
+
+  CompositionLocalProvider(
+    LocalAppLanguage provides selectedLanguage,
+    LocalProgyStrings provides strings,
+  ) {
+    if (!hasChosenLang) {
+      LanguageSplashScreen(onSelectLanguage = onChangeLanguage)
+    } else {
+      val user = currentUser
+      if (user == null) {
+        AuthScreen(onSwitchLanguage = {
+          onChangeLanguage(if (selectedLanguage == AppLanguage.EN) AppLanguage.OR else AppLanguage.EN)
+        })
+      } else {
+        key(user.uid) {
+          AuthenticatedProgyShell(
+            user = user,
+            selectedLanguage = selectedLanguage,
+            onChangeLanguage = onChangeLanguage,
+          )
+        }
+      }
     }
   }
 }
 
 @Composable
-private fun AuthenticatedProgyShell(user: FirebaseUser) {
+private fun AuthenticatedProgyShell(
+  user: FirebaseUser,
+  selectedLanguage: AppLanguage,
+  onChangeLanguage: (AppLanguage) -> Unit,
+) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   val appContext = context.applicationContext
@@ -68,9 +99,26 @@ private fun AuthenticatedProgyShell(user: FirebaseUser) {
   val busy by vm.busy.collectAsStateWithLifecycle()
   val snackbarHostState = remember { SnackbarHostState() }
 
+  val toggleLanguage: () -> Unit = {
+    val next = if (selectedLanguage == AppLanguage.EN) AppLanguage.OR else AppLanguage.EN
+    onChangeLanguage(next)
+    vm.updateSelectedLanguage(next.code)
+  }
+
   LaunchedEffect(vm) {
     vm.message.collect { msg ->
       snackbarHostState.showSnackbar(msg, duration = SnackbarDuration.Short)
+    }
+  }
+
+  // Sync persisted Firestore language if available once profile loads
+  LaunchedEffect(profileState) {
+    val p = (profileState as? UiState.Success)?.data ?: return@LaunchedEffect
+    if (!p.selectedLanguage.isNullOrBlank()) {
+      val remoteLang = AppLanguage.fromCode(p.selectedLanguage)
+      if (remoteLang != selectedLanguage && !LanguagePrefs.hasChosenLanguage(context)) {
+        onChangeLanguage(remoteLang)
+      }
     }
   }
 
@@ -86,7 +134,10 @@ private fun AuthenticatedProgyShell(user: FirebaseUser) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
           Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             CircularProgressIndicator(color = Saffron600)
-            Text("Loading your Progy workspace…", style = MaterialTheme.typography.bodyMedium)
+            Text(
+              if (selectedLanguage == AppLanguage.OR) "ଆପଣଙ୍କ ପ୍ରୋଗି ଆକାଉଣ୍ଟ ଖୋଲୁଛି…" else "Loading your Progy workspace…",
+              style = MaterialTheme.typography.bodyMedium,
+            )
           }
         }
       }
@@ -109,6 +160,7 @@ private fun AuthenticatedProgyShell(user: FirebaseUser) {
             initialDisplayName = user.displayName.orEmpty(),
             staffOffer = staffOffer,
             busy = busy,
+            onSwitchLanguage = toggleLanguage,
             onRegister = { name, phone, role, rank, kitchenId ->
               vm.registerProfile(name, phone, role, rank, kitchenId)
             },
@@ -118,13 +170,13 @@ private fun AuthenticatedProgyShell(user: FirebaseUser) {
           // Strict role isolation — Customers NEVER see Owner, Kitchen, or Delivery consoles!
           when {
             profile.email.trim().lowercase() == OWNER_EMAIL && profile.parsedRole == UserRole.OWNER ->
-              OwnerDashboard(vm = vm, profile = profile, onSignOut = onSignOut)
+              OwnerDashboard(vm = vm, profile = profile, onToggleLanguage = toggleLanguage, onSignOut = onSignOut)
             profile.parsedRole == UserRole.KITCHEN ->
-              KitchenDashboard(vm = vm, profile = profile, onSignOut = onSignOut)
+              KitchenDashboard(vm = vm, profile = profile, onToggleLanguage = toggleLanguage, onSignOut = onSignOut)
             profile.parsedRole == UserRole.DELIVERY ->
-              DeliveryDashboard(vm = vm, profile = profile, onSignOut = onSignOut)
+              DeliveryDashboard(vm = vm, profile = profile, onToggleLanguage = toggleLanguage, onSignOut = onSignOut)
             else ->
-              CustomerDashboard(vm = vm, profile = profile, onSignOut = onSignOut)
+              CustomerDashboard(vm = vm, profile = profile, onToggleLanguage = toggleLanguage, onSignOut = onSignOut)
           }
         }
       }

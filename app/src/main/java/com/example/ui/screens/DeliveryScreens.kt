@@ -27,9 +27,11 @@ import com.example.viewmodel.ProgyViewModel
 fun DeliveryDashboard(
   vm: ProgyViewModel,
   profile: UserProfile,
+  onToggleLanguage: () -> Unit = {},
   onSignOut: () -> Unit,
 ) {
   val context = LocalContext.current
+  val s = com.example.i18n.LocalProgyStrings.current
   val partner by vm.deliveryPartner.collectAsStateWithLifecycle()
   val availablePickups by vm.availablePickups.collectAsStateWithLifecycle()
   val myDeliveries by vm.myDeliveries.collectAsStateWithLifecycle()
@@ -45,17 +47,18 @@ fun DeliveryDashboard(
     topBar = {
       ProgyTopBar(
         profile = profile,
-        subtitle = partner?.let { "${it.vehicleType} • ${it.serviceArea}" } ?: "Partner Onboarding",
+        subtitle = partner?.let { "${it.vehicleType} • ${it.serviceArea}" } ?: s.deliveryProtocolTitle,
+        onToggleLanguage = onToggleLanguage,
         onSignOut = onSignOut,
       )
     },
     containerColor = WarmCanvas,
     bottomBar = {
       NavigationBar(containerColor = PureWhite) {
-        NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Filled.LocalShipping, contentDescription = "Pickups") }, label = { Text("Pickups") })
-        NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Filled.Route, contentDescription = "Active") }, label = { Text("Active") })
-        NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Filled.VerifiedUser, contentDescription = "Returns") }, label = { Text("Earnings") })
-        NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Filled.Badge, contentDescription = "Profile") }, label = { Text("Profile") })
+        NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Filled.LocalShipping, contentDescription = s.dTabPickups) }, label = { Text(s.dTabPickups) })
+        NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Filled.Route, contentDescription = s.dTabActive) }, label = { Text(s.dTabActive) })
+        NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Filled.VerifiedUser, contentDescription = s.dTabEarnings) }, label = { Text(s.dTabEarnings) })
+        NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Filled.Badge, contentDescription = s.dTabProfile) }, label = { Text(s.dTabProfile) })
       }
     },
   ) { innerPadding ->
@@ -101,6 +104,14 @@ fun DeliveryDashboard(
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                       Text(order.kitchenName, style = MaterialTheme.typography.titleMedium, color = Slate900)
                       StatusPill("Seal: ${order.tamperSealCode}", Emerald100, Emerald600, Icons.Filled.Lock)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                      if (order.isScheduledLunch) {
+                        StatusPill("THERMAL BAG PRIORITY", Amber100, Amber600, Icons.Filled.LocalFireDepartment)
+                      } else {
+                        StatusPill("FOIL WRAP • ≤3.5km", SkyInfoContainer, SkyInfo, Icons.Filled.Bolt)
+                      }
+                      StatusPill("Keep Upright", Slate100, Slate700)
                     }
                     Text("Pickup: ${order.pickupAddress}", style = MaterialTheme.typography.bodySmall, color = Slate700)
                     Text("Drop-off (${order.distanceKm} km): ${order.dropOffAddress}", style = MaterialTheme.typography.bodySmall, color = Slate600)
@@ -245,8 +256,8 @@ fun DeliveryDashboard(
       defaultPhone = profile.phone,
       busy = busy,
       onDismiss = { showProfileDialog = false },
-      onSave = { name, phone, vehicle, license, area, pin, sig, active ->
-        vm.saveDeliveryPartner(partner, name, phone, vehicle, license, area, pin, sig, active) {
+      onSave = { name, phone, vehicle, license, area, pin, sig, active, protocolAccepted ->
+        vm.saveDeliveryPartner(partner, name, phone, vehicle, license, area, pin, sig, active, protocolAccepted) {
           showProfileDialog = false
         }
       },
@@ -261,8 +272,9 @@ private fun DeliveryProfileDialog(
   defaultPhone: String,
   busy: Boolean,
   onDismiss: () -> Unit,
-  onSave: (String, String, String, String, String, String, String, Boolean) -> Unit,
+  onSave: (String, String, String, String, String, String, String, Boolean, Boolean) -> Unit,
 ) {
+  val s = com.example.i18n.LocalProgyStrings.current
   var fullName by remember { mutableStateOf(existing?.fullName ?: defaultName) }
   var phone by remember { mutableStateOf(existing?.phone ?: defaultPhone) }
   var vehicleType by remember { mutableStateOf(existing?.vehicleType ?: ProgyContracts.vehicleTypes.first()) }
@@ -271,14 +283,20 @@ private fun DeliveryProfileDialog(
   var pinCode by remember { mutableStateOf(existing?.pinCode ?: GeoRouting.areaPresets.first().pinCode) }
   var signature by remember { mutableStateOf(existing?.signature ?: "") }
   var agreed by remember { mutableStateOf(existing?.contractSigned ?: false) }
+  val checkedPoints = remember {
+    mutableStateListOf(
+      *(ProgyContracts.DELIVERY_HANDLING_CHECKPOINTS.map { existing?.handlingProtocolAccepted == true }.toTypedArray())
+    )
+  }
+  val allChecked = checkedPoints.all { it }
 
   AlertDialog(
     onDismissRequest = onDismiss,
-    title = { Text("Delivery Partner Contract") },
+    title = { Text(s.deliveryProtocolTitle) },
     text = {
       Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(value = fullName, onValueChange = { fullName = it }, label = { Text("Full Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Mobile Number") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = fullName, onValueChange = { fullName = it }, label = { Text(s.fullName) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text(s.mobileNumber) }, singleLine = true, modifier = Modifier.fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
           ProgyContracts.vehicleTypes.forEach { v ->
             FilterChip(selected = vehicleType == v, onClick = { vehicleType = v }, label = { Text(v) })
@@ -288,19 +306,26 @@ private fun DeliveryProfileDialog(
         OutlinedTextField(value = serviceArea, onValueChange = { serviceArea = it }, label = { Text("Service Area") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = pinCode, onValueChange = { pinCode = it }, label = { Text("PIN Code") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         ContractClauseCard(ProgyContracts.DELIVERY_CONTRACT_TITLE, ProgyContracts.DELIVERY_CONTRACT_CLAUSES)
+        Text("Mandatory Physical Handling Checkpoints", style = MaterialTheme.typography.labelLarge, color = Slate900)
+        ProgyContracts.DELIVERY_HANDLING_CHECKPOINTS.forEachIndexed { idx, label ->
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = checkedPoints[idx], onCheckedChange = { checkedPoints[idx] = it })
+            Text(label, style = MaterialTheme.typography.bodySmall, color = Slate700)
+          }
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
           Checkbox(checked = agreed, onCheckedChange = { agreed = it })
-          Text("I accept the tamper-seal handling terms.", style = MaterialTheme.typography.bodySmall)
+          Text(s.deliveryAgreementCheck, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
         }
         OutlinedTextField(value = signature, onValueChange = { signature = it }, label = { Text("Digital Signature (Type Full Name)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
       }
     },
     confirmButton = {
       Button(
-        onClick = { onSave(fullName, phone, vehicleType, licenseId, serviceArea, pinCode, signature, true) },
-        enabled = agreed && !busy,
+        onClick = { onSave(fullName, phone, vehicleType, licenseId, serviceArea, pinCode, signature, true, allChecked) },
+        enabled = agreed && allChecked && !busy,
       ) { Text("Save & Activate") }
     },
-    dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    dismissButton = { TextButton(onClick = onDismiss) { Text(s.cancel) } },
   )
 }

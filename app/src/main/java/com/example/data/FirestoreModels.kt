@@ -58,6 +58,8 @@ data class UserProfile(
   val kitchenId: String? = null,
   val preferredBudget: Long? = null,
   val dietaryPref: String? = null,
+  val selectedLanguage: String? = null,
+  val progyNetworkOptIn: Boolean = false,
   val createdAt: Timestamp? = null,
   val updatedAt: Timestamp? = null,
 ) {
@@ -127,6 +129,8 @@ data class KitchenDoc(
   val ratingCount: Long = 0L,
   val etaMinutes: Long = 25L,
   val active: Boolean = true,
+  val fssaiCertBase64: String? = null,
+  val fssaiVerifiedStatus: String = "PENDING",
   val createdAt: Timestamp? = null,
   val updatedAt: Timestamp? = null,
 )
@@ -171,6 +175,7 @@ data class DeliveryPartnerDoc(
   val earnings: Long = 0L,
   val onTimeStreak: Long = 0L,
   val active: Boolean = true,
+  val handlingProtocolAccepted: Boolean = false,
   val createdAt: Timestamp? = null,
   val updatedAt: Timestamp? = null,
 )
@@ -209,11 +214,16 @@ data class OrderDoc(
   val sealRating: Long? = null,
   val speedRating: Long? = null,
   val ratingComment: String? = null,
+  val dispatchMode: String = "ON_DEMAND",
+  val thermalProtocol: String = "FOIL_WRAP_TIGHT_ZONE",
+  val foilWrapVerified: Boolean = false,
+  val scheduledSlot: String? = null,
   val createdAt: Timestamp? = null,
   val updatedAt: Timestamp? = null,
 ) {
   val parsedStatus: OrderStatus get() = OrderStatus.fromRaw(status)
   val isRated: Boolean get() = foodRating != null && sealRating != null && speedRating != null
+  val isScheduledLunch: Boolean get() = dispatchMode == "SCHEDULED_LUNCH"
 }
 
 @Keep
@@ -267,6 +277,8 @@ data class NearestKitchenResult(
 )
 
 object GeoRouting {
+  const val ON_DEMAND_MAX_KM = 3.5
+
   data class AreaPreset(val area: String, val pinCode: String, val lat: Double, val lng: Double)
 
   val areaPresets = listOf(
@@ -318,7 +330,18 @@ object GeoRouting {
 
 object ProgyContracts {
   val paymentMethods = listOf("UPI (Mock)", "Card (Mock)", "Cash on Delivery")
-  val strictRefundReasons = listOf("Spilled Food", "Missing Items", "Damaged Packaging")
+  val strictRefundReasons = listOf(
+    "Spilled Food",
+    "Missing Items",
+    "Damaged Packaging",
+    "Spoilage / Poor Preparation",
+    "Excessive Oiliness",
+  )
+  val scheduledLunchSlots = listOf(
+    "12:00 PM - 12:45 PM",
+    "12:45 PM - 1:30 PM",
+    "1:30 PM - 2:15 PM",
+  )
   val vehicleTypes = listOf("Scooter", "Bike", "EV Cycle")
   val menuCategories = listOf("Daily Special", "Biryani", "Tiffin", "Curry & Bread", "South Indian", "Snacks", "Desserts", "Beverages")
   val staffRanksByRole = mapOf(
@@ -327,19 +350,26 @@ object ProgyContracts {
     UserRole.CUSTOMER to listOf("Quality Auditor", "Support Member", "Verified Customer"),
   )
 
-  const val KITCHEN_CONTRACT_TITLE = "Progy Cloud Kitchen Quality Assurance Contract"
+  const val KITCHEN_CONTRACT_TITLE = "Progy Cloud Kitchen B2B Liability & FSSAI Agreement"
   val KITCHEN_CONTRACT_CLAUSES = listOf(
-    "Clause 1 (Hygiene & Daily Prep): All dishes must be prepared fresh under clean conditions with accurate batch IDs, chef attribution, and temperature checks.",
-    "Clause 2 (50% Quality Breach Penalty): Confirmed food-quality breaches (spoiled, undercooked, contaminated, or wrong/unsafe food verified through dispute review) incur an automatic 50% payout penalty on the affected order.",
-    "Clause 3 (Tamper-Evident Sealing): Every package or tiffin must be sealed with a unique Progy seal code before rider handover.",
-    "Clause 4 (Daily Menu Accuracy): Daily specials, prices, and stock counts must reflect actual kitchen availability.",
+    "Clause 1 (Mandatory FSSAI Compliance): A valid FSSAI license ID and certificate photo must be uploaded and remain open to Owner audit.",
+    "Clause 2 (Automated 50% Refund Penalty): Orders flagged with photo proof for verified failures (spoilage, spills, missing items, poor preparation, or excessive oiliness) incur an automated 50% penalty deducted from the merchant settlement ledger.",
+    "Clause 3 (Dual-Mode Heat Guarantee): Scheduled Daily Lunches use thermal-retention bags; On-Demand single orders must be wrapped in food-grade foil for tight ≤ 3.5 km delivery zones.",
+    "Clause 4 (Tamper-Evident Sealing): Every bag must carry a unique Progy seal code before rider handover.",
   )
 
-  const val DELIVERY_CONTRACT_TITLE = "Progy Delivery Partner Handling & Seal Contract"
+  const val DELIVERY_CONTRACT_TITLE = "Progy Delivery Partner Physical Handling Protocol"
   val DELIVERY_CONTRACT_CLAUSES = listOf(
-    "Clause 1 (Tamper Seal Check): Inspect and verify that the kitchen's tamper-evident seal is intact at pickup. Never open or alter sealed food packages.",
-    "Clause 2 (Careful Transit & Fair Return): Deliver hot/fresh within the estimated window and verify unconsumed meals/seals during disputed return inspections.",
-    "Clause 3 (Accountability): Partners are compensated fairly per verified delivery while safeguarding customer trust.",
+    "Checkpoint 1 (Upright Transit): Keep containers level inside the carrier; never tilt or stack liquid curries.",
+    "Checkpoint 2 (Liquid & Seal Inspection): Check that tamper-evident seals and liquid lids are intact before departure.",
+    "Checkpoint 3 (Heat Mode Verification): Confirm food-grade foil wrapping on On-Demand (≤ 3.5 km) orders or thermal retention bag on Scheduled Daily Lunches.",
+    "Checkpoint 4 (Safe Braking): Reduce speed smoothly at bumps and turns to prevent spills during transit.",
+  )
+  val DELIVERY_HANDLING_CHECKPOINTS = listOf(
+    "Keep containers flat & upright throughout transit",
+    "Verify liquid lids & tamper-evident seal before pickup",
+    "Check foil wrap (On-Demand) or thermal bag (Scheduled Lunch)",
+    "Practice smooth braking over bumps to prevent spills",
   )
 
   val phase2Vegetables = listOf(

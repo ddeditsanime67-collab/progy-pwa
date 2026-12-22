@@ -222,6 +222,35 @@ class ProgyRepository(context: Context) {
     }
   }
 
+  suspend fun updateSelectedLanguage(langCode: String): Result<Unit> {
+    return try {
+      val uid = Firebase.auth.currentUser?.uid ?: return Result.success(Unit)
+      val safeCode = if (langCode.equals("or", ignoreCase = true)) "or" else "en"
+      db.collection("users").document(uid).update(
+        mapOf("selectedLanguage" to safeCode, "updatedAt" to FieldValue.serverTimestamp())
+      ).await()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Result.failure(handleFirestoreError(e, OperationType.UPDATE, "users/language"))
+    }
+  }
+
+  suspend fun updateNetworkOptIn(optedIn: Boolean): Result<Unit> {
+    return try {
+      val uid = requireUserId()
+      db.collection("users").document(uid).update(
+        mapOf("progyNetworkOptIn" to optedIn, "updatedAt" to FieldValue.serverTimestamp())
+      ).await()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Result.failure(handleFirestoreError(e, OperationType.UPDATE, "users/networkOptIn"))
+    }
+  }
+
   // ---- Owner Hiring & Staff Rank Roster ----
 
   suspend fun hireOrUpdateStaff(
@@ -367,6 +396,7 @@ class ProgyRepository(context: Context) {
     signature: String,
     etaMinutes: Int,
     active: Boolean,
+    fssaiCertBase64: String? = null,
   ): Result<String> {
     return try {
       val currentUid = requireUserId()
@@ -379,11 +409,14 @@ class ProgyRepository(context: Context) {
       require(pinCode.trim().length >= 4) { "Enter valid pin code." }
       require(specialty.trim().length >= 2) { "Enter cuisine specialty." }
       require(signature.trim().length >= 2) { "Sign the Progy quality contract." }
+      if (!fssaiCertBase64.isNullOrBlank()) {
+        require(fssaiCertBase64.length <= 350000) { "FSSAI certificate image is too large." }
+      }
 
       val col = db.collection("kitchens")
       if (existingKitchenId.isNullOrBlank()) {
         val ref = col.document()
-        val data = hashMapOf<String, Any>(
+        val data = hashMapOf<String, Any?>(
           "ownerUid" to ownerUid.ifBlank { currentUid },
           "name" to name.trim().take(100),
           "ownerName" to ownerName.trim().take(80),
@@ -401,9 +434,11 @@ class ProgyRepository(context: Context) {
           "ratingCount" to 0L,
           "etaMinutes" to etaMinutes.coerceIn(5, 180).toLong(),
           "active" to active,
+          "fssaiCertBase64" to fssaiCertBase64?.ifBlank { null },
+          "fssaiVerifiedStatus" to "PENDING",
           "createdAt" to FieldValue.serverTimestamp(),
           "updatedAt" to FieldValue.serverTimestamp(),
-        )
+        ).filterValues { it != null }
         ref.set(data).await()
         // Link kitchenId onto the owner user profile if they created their own kitchen
         if (currentUid == ownerUid) {
@@ -415,7 +450,7 @@ class ProgyRepository(context: Context) {
         }
         Result.success(ref.id)
       } else {
-        val updates = hashMapOf<String, Any>(
+        val updates = hashMapOf<String, Any?>(
           "name" to name.trim().take(100),
           "ownerName" to ownerName.trim().take(80),
           "phone" to phone.trim().take(24),
@@ -430,8 +465,9 @@ class ProgyRepository(context: Context) {
           "signature" to signature.trim().take(80),
           "etaMinutes" to etaMinutes.coerceIn(5, 180).toLong(),
           "active" to active,
+          "fssaiCertBase64" to fssaiCertBase64?.ifBlank { null },
           "updatedAt" to FieldValue.serverTimestamp(),
-        )
+        ).filterValues { it != null }
         col.document(existingKitchenId).update(updates).await()
         Result.success(existingKitchenId)
       }
@@ -439,6 +475,21 @@ class ProgyRepository(context: Context) {
       throw e
     } catch (e: Exception) {
       Result.failure(handleFirestoreError(e, OperationType.WRITE, "kitchens"))
+    }
+  }
+
+  suspend fun updateKitchenFssaiStatus(kitchenId: String, status: String): Result<Unit> {
+    return try {
+      require(requireEmail() == OWNER_EMAIL) { "Owner audit access required." }
+      require(status in listOf("PENDING", "VERIFIED", "FLAGGED")) { "Invalid audit status." }
+      db.collection("kitchens").document(kitchenId).update(
+        mapOf("fssaiVerifiedStatus" to status, "updatedAt" to FieldValue.serverTimestamp())
+      ).await()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Result.failure(handleFirestoreError(e, OperationType.UPDATE, "kitchens/$kitchenId"))
     }
   }
 
@@ -555,6 +606,7 @@ class ProgyRepository(context: Context) {
     pinCode: String,
     signature: String,
     active: Boolean,
+    handlingProtocolAccepted: Boolean = true,
   ): Result<Unit> {
     val uid = Firebase.auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
     val path = "deliveryPartners/$uid"
@@ -566,6 +618,7 @@ class ProgyRepository(context: Context) {
       require(serviceArea.trim().length >= 2) { "Enter service area." }
       require(pinCode.trim().length >= 4) { "Enter pin code." }
       require(signature.trim().length >= 2) { "Sign the delivery handling contract." }
+      require(handlingProtocolAccepted) { "Confirm all physical handling checkpoints." }
 
       if (existing == null) {
         val data = hashMapOf<String, Any>(
@@ -582,6 +635,7 @@ class ProgyRepository(context: Context) {
           "earnings" to 0L,
           "onTimeStreak" to 0L,
           "active" to active,
+          "handlingProtocolAccepted" to true,
           "createdAt" to FieldValue.serverTimestamp(),
           "updatedAt" to FieldValue.serverTimestamp(),
         )
@@ -597,6 +651,7 @@ class ProgyRepository(context: Context) {
           "contractSigned" to true,
           "signature" to signature.trim().take(80),
           "active" to active,
+          "handlingProtocolAccepted" to true,
           "updatedAt" to FieldValue.serverTimestamp(),
         )
         db.collection("deliveryPartners").document(uid).update(updates).await()
@@ -619,10 +674,14 @@ class ProgyRepository(context: Context) {
     customerPhone: String,
     paymentMethod: String,
     address: AddressDoc,
+    dispatchMode: String = "ON_DEMAND",
+    scheduledSlot: String? = null,
   ): Result<String> {
     return try {
       val uid = requireUserId()
       require(cartEntries.isNotEmpty()) { "Cart is empty." }
+      val safeMode = if (dispatchMode == "SCHEDULED_LUNCH") "SCHEDULED_LUNCH" else "ON_DEMAND"
+      val thermalProtocol = if (safeMode == "SCHEDULED_LUNCH") "THERMAL_BAG_PRIORITY" else "FOIL_WRAP_TIGHT_ZONE"
       val normalizedPayment = when {
         paymentMethod.contains("UPI", ignoreCase = true) -> "UPI"
         paymentMethod.contains("Card", ignoreCase = true) -> "Card"
@@ -639,7 +698,7 @@ class ProgyRepository(context: Context) {
       val firstBatch = cartEntries.first().item.fssaiBatchId.ifBlank { "PRG-BATCH" }
 
       val ref = db.collection("orders").document()
-      val data = hashMapOf<String, Any>(
+      val data = hashMapOf<String, Any?>(
         "customerUid" to uid,
         "customerName" to customerProfile.displayName.take(80),
         "customerPhone" to customerPhone.trim().take(24),
@@ -664,9 +723,13 @@ class ProgyRepository(context: Context) {
         "sealVerified" to false,
         "batchId" to firstBatch.take(60),
         "tempCheck" to "Awaiting kitchen check",
+        "dispatchMode" to safeMode,
+        "thermalProtocol" to thermalProtocol,
+        "foilWrapVerified" to false,
+        "scheduledSlot" to if (safeMode == "SCHEDULED_LUNCH") scheduledSlot?.trim()?.take(60) else null,
         "createdAt" to FieldValue.serverTimestamp(),
         "updatedAt" to FieldValue.serverTimestamp(),
-      )
+      ).filterValues { it != null }
       ref.set(data).await()
       Result.success(ref.id)
     } catch (e: CancellationException) {
@@ -682,6 +745,7 @@ class ProgyRepository(context: Context) {
     batchId: String,
     tempCheck: String,
     tamperSealCode: String,
+    foilWrapVerified: Boolean = false,
   ): Result<Unit> {
     return try {
       db.collection("orders").document(orderId).update(
@@ -690,6 +754,7 @@ class ProgyRepository(context: Context) {
           "batchId" to batchId.trim().take(60).ifBlank { "PRG-BATCH" },
           "tempCheck" to tempCheck.trim().take(100).ifBlank { "Checked OK" },
           "tamperSealCode" to tamperSealCode.trim().take(30).ifBlank { "PRG-SEAL" },
+          "foilWrapVerified" to foilWrapVerified,
           "updatedAt" to FieldValue.serverTimestamp(),
         )
       ).await()
@@ -815,7 +880,7 @@ class ProgyRepository(context: Context) {
     return try {
       val uid = requireUserId()
       require(reason in ProgyContracts.strictRefundReasons) {
-        "Only Spilled Food, Missing Items, or Damaged Packaging qualify. Taste complaints and physical returns are disabled."
+        "Select a valid verifiable quality failure (Spills, Missing Items, Damaged Packaging, Spoilage/Poor Prep, or Excessive Oiliness)."
       }
       require(proofImageBase64.length >= 16) { "Mandatory photo proof is required." }
       require(proofImageBase64.length <= 350000) { "Photo proof is too large; please choose a smaller image." }

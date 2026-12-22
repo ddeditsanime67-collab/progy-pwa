@@ -25,8 +25,10 @@ fun ProgyTopBar(
   subtitle: String,
   cartCount: Int = 0,
   onCartClick: (() -> Unit)? = null,
+  onToggleLanguage: (() -> Unit)? = null,
   onSignOut: () -> Unit,
 ) {
+  val strings = com.example.i18n.LocalProgyStrings.current
   val (roleBg, roleFg) = when (profile.parsedRole) {
     UserRole.OWNER -> Saffron100 to Saffron700
     UserRole.KITCHEN -> Emerald100 to Emerald600
@@ -44,18 +46,18 @@ fun ProgyTopBar(
       modifier = Modifier
         .fillMaxWidth()
         .statusBarsPadding()
-        .padding(horizontal = 14.dp, vertical = 10.dp),
+        .padding(horizontal = 12.dp, vertical = 10.dp),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(10.dp),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-      NavaratnaBrandMark(size = 36.dp)
+      NavaratnaBrandMark(size = 34.dp)
       Column(modifier = Modifier.weight(1f)) {
         Row(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
           Text(
-            text = "Progy",
+            text = strings.appName,
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.ExtraBold,
             color = Slate900,
@@ -92,6 +94,21 @@ fun ProgyTopBar(
         }
       }
 
+      if (onToggleLanguage != null) {
+        TextButton(
+          onClick = onToggleLanguage,
+          contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+          modifier = Modifier.testTag("top_lang_toggle_button"),
+        ) {
+          Text(
+            text = strings.switchLangShort,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = Saffron700,
+          )
+        }
+      }
+
       if (onCartClick != null) {
         BadgedBox(
           badge = {
@@ -109,7 +126,7 @@ fun ProgyTopBar(
       }
 
       IconButton(onClick = onSignOut, modifier = Modifier.testTag("top_sign_out_button")) {
-        Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Sign out", tint = Slate700)
+        Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = strings.signOut, tint = Slate700)
       }
     }
   }

@@ -169,9 +169,40 @@ class ProgyViewModel(
     repo.updateBudgetAndDiet(budget, diet)
   }
 
+  fun updateSelectedLanguage(langCode: String) {
+    viewModelScope.launch {
+      repo.updateSelectedLanguage(langCode)
+    }
+  }
+
+  fun updateNetworkOptIn(optedIn: Boolean) = runAction(
+    if (optedIn) "Joined Progy Network Protection!" else "Progy Network opt-in updated"
+  ) {
+    repo.updateNetworkOptIn(optedIn)
+  }
+
+  fun clearConciergeChat() {
+    _aiMessages.value = emptyList()
+    _aiError.value = null
+  }
+
+  private fun currentTimeOfDayLabel(): String {
+    val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+    return when (hour) {
+      in 5..10 -> "Morning / Breakfast ($hour:00)"
+      in 11..15 -> "Midday / Lunch ($hour:00)"
+      in 16..18 -> "Evening / Snacks ($hour:00)"
+      in 19..22 -> "Dinner ($hour:00)"
+      else -> "Late Night ($hour:00)"
+    }
+  }
+
   fun askProgyAi(
     userMessage: String,
     profile: UserProfile,
+    languageCode: String,
+    dispatchMode: String,
+    areaLabel: String,
     kitchen: KitchenDoc?,
     menuItems: List<MenuItemDoc>,
     onOpenCheckout: () -> Unit,
@@ -188,6 +219,10 @@ class ProgyViewModel(
         userMessage = clean,
         rememberedBudget = profile.preferredBudget?.toInt(),
         dietaryPref = profile.dietaryPref ?: "Any",
+        languageCode = languageCode,
+        timeOfDayLabel = currentTimeOfDayLabel(),
+        dispatchMode = dispatchMode,
+        areaLabel = areaLabel,
         kitchenName = kitchen?.name ?: "No active kitchen yet",
         menuItems = menuItems,
         cartEntries = _cart.value,
@@ -366,13 +401,19 @@ class ProgyViewModel(
     signature: String,
     etaMinutes: Int,
     active: Boolean,
+    fssaiCertBase64: String? = null,
     onDone: () -> Unit = {},
-  ) = runAction("Kitchen saved & contract verified!", onDone) {
+  ) = runAction("Kitchen saved, FSSAI logged & 50% contract signed!", onDone) {
     repo.saveKitchen(
       existingKitchenId, ownerUid, name, ownerName, phone, hygieneId,
-      pickupAddress, area, pinCode, lat, lng, specialty, signature, etaMinutes, active,
+      pickupAddress, area, pinCode, lat, lng, specialty, signature, etaMinutes, active, fssaiCertBase64,
     )
   }
+
+  fun updateKitchenFssaiStatus(kitchenId: String, status: String) =
+    runAction("FSSAI status updated: $status") {
+      repo.updateKitchenFssaiStatus(kitchenId, status)
+    }
 
   fun toggleKitchenActive(kitchenId: String, active: Boolean) =
     runAction(if (active) "Kitchen is now OPEN" else "Kitchen paused") {
@@ -423,9 +464,10 @@ class ProgyViewModel(
     pinCode: String,
     signature: String,
     active: Boolean,
+    handlingProtocolAccepted: Boolean = true,
     onDone: () -> Unit = {},
-  ) = runAction("Partner profile & contract saved!", onDone) {
-    repo.saveDeliveryPartner(existing, fullName, phone, vehicleType, licenseId, serviceArea, pinCode, signature, active)
+  ) = runAction("Partner profile & handling protocol saved!", onDone) {
+    repo.saveDeliveryPartner(existing, fullName, phone, vehicleType, licenseId, serviceArea, pinCode, signature, active, handlingProtocolAccepted)
   }
 
   fun placeOrder(
@@ -435,16 +477,19 @@ class ProgyViewModel(
     customerPhone: String,
     paymentMethod: String,
     address: AddressDoc,
+    dispatchMode: String = "ON_DEMAND",
+    scheduledSlot: String? = null,
     onSuccess: (String) -> Unit,
   ) {
     val entries = _cart.value
     viewModelScope.launch {
       _busy.value = true
-      val res = repo.placeOrder(customerProfile, routedKitchen, distanceKm, entries, customerPhone, paymentMethod, address)
+      val res = repo.placeOrder(customerProfile, routedKitchen, distanceKm, entries, customerPhone, paymentMethod, address, dispatchMode, scheduledSlot)
       _busy.value = false
       res.onSuccess { orderId ->
         _cart.value = emptyList()
-        toast("Order routed to nearest kitchen: ${routedKitchen.name} (${distanceKm} km)")
+        val modeNote = if (dispatchMode == "SCHEDULED_LUNCH") "Scheduled Lunch (Thermal Priority)" else "On-Demand (Foil Wrap)"
+        toast("Order routed: ${routedKitchen.name} • $modeNote")
         onSuccess(orderId)
       }.onFailure { err ->
         toast(err.localizedMessage ?: "Failed to place order")
@@ -458,9 +503,10 @@ class ProgyViewModel(
     batchId: String,
     tempCheck: String,
     sealCode: String,
+    foilWrapVerified: Boolean = false,
     onDone: () -> Unit = {},
   ) = runAction("Order updated: ${newStatus.label}", onDone) {
-    repo.advanceKitchenOrder(orderId, newStatus, batchId, tempCheck, sealCode)
+    repo.advanceKitchenOrder(orderId, newStatus, batchId, tempCheck, sealCode, foilWrapVerified)
   }
 
   fun acceptPickup(orderId: String, partnerName: String) = runAction("Pickup accepted!") {
