@@ -571,7 +571,8 @@ fun KitchenFormDialog(
           Checkbox(checked = agreed, onCheckedChange = { agreed = it })
           Text(s.kitchenAgreementCheck, style = MaterialTheme.typography.bodySmall)
         }
-        OutlinedTextField(value = signature, onValueChange = { signature = it }, label = { Text("Digital Signature (Type Full Name)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        val localizedKitchenContract = com.example.i18n.ProgyContractsI18n.kitchenContract(com.example.i18n.LocalAppLanguage.current)
+        OutlinedTextField(value = signature, onValueChange = { signature = it }, label = { Text(localizedKitchenContract.signatureLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
           Text("Open for Orders")
           Switch(checked = active, onCheckedChange = { active = it })
@@ -668,17 +669,6 @@ fun MenuItemFormDialog(
 
 @Composable
 fun ContractClauseCard(title: String, clauses: List<String>) {
-  Surface(
-    shape = RoundedCornerShape(14.dp),
-    color = Saffron50,
-    border = BorderStroke(1.dp, Saffron100),
-    modifier = Modifier.fillMaxWidth(),
-  ) {
-    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-      Text(title, style = MaterialTheme.typography.titleSmall, color = Saffron700, fontWeight = FontWeight.Bold)
-      clauses.forEach { clause ->
-        Text("• $clause", style = MaterialTheme.typography.bodySmall, color = Slate700)
-      }
-    }
-  }
+  val isKitchen = title.contains("Kitchen", ignoreCase = true) || title.contains("FSSAI", ignoreCase = true)
+  com.example.ui.components.MultilingualContractCard(isKitchenContract = isKitchen)
 }

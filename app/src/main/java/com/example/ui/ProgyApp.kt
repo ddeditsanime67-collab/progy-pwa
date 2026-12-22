@@ -51,6 +51,7 @@ fun ProgyApp() {
   CompositionLocalProvider(
     LocalAppLanguage provides selectedLanguage,
     LocalProgyStrings provides strings,
+    LocalLanguageSwitcher provides onChangeLanguage,
   ) {
     if (!hasChosenLang) {
       LanguageSplashScreen(onSelectLanguage = onChangeLanguage)
@@ -128,63 +129,71 @@ private fun AuthenticatedProgyShell(
     }
   }
 
-  Box(modifier = Modifier.fillMaxSize()) {
-    when (val state = profileState) {
-      is UiState.Loading -> {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-          Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            CircularProgressIndicator(color = Saffron600)
-            Text(
-              if (selectedLanguage == AppLanguage.OR) "ଆପଣଙ୍କ ପ୍ରୋଗି ଆକାଉଣ୍ଟ ଖୋଲୁଛି…" else "Loading your Progy workspace…",
-              style = MaterialTheme.typography.bodyMedium,
+  val selectLanguageAndSync: (AppLanguage) -> Unit = { lang ->
+    onChangeLanguage(lang)
+    vm.updateSelectedLanguage(lang.code)
+  }
+
+  CompositionLocalProvider(LocalLanguageSwitcher provides selectLanguageAndSync) {
+    Box(modifier = Modifier.fillMaxSize()) {
+      when (val state = profileState) {
+        is UiState.Loading -> {
+          Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+              com.example.ui.components.ProgyAnimatedEmblem(size = 96.dp, logoSize = 54.dp)
+              Text(
+                LocalProgyStrings.current.splashTagline,
+                style = MaterialTheme.typography.bodySmall,
+                color = com.example.ui.theme.Slate600,
+              )
+            }
+          }
+        }
+
+        is UiState.Error -> {
+          Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+              Text("Unable to load account", style = MaterialTheme.typography.titleLarge)
+              Text(state.message, style = MaterialTheme.typography.bodyMedium)
+              Button(onClick = onSignOut) { Text("Sign out & Retry") }
+            }
+          }
+        }
+
+        is UiState.Success -> {
+          val profile = state.data
+          if (profile == null) {
+            RoleOnboardingScreen(
+              email = user.email.orEmpty(),
+              initialDisplayName = user.displayName.orEmpty(),
+              staffOffer = staffOffer,
+              busy = busy,
+              onSwitchLanguage = toggleLanguage,
+              onRegister = { name, phone, role, rank, kitchenId ->
+                vm.registerProfile(name, phone, role, rank, kitchenId)
+              },
+              onSignOut = onSignOut,
             )
+          } else {
+            // Strict role isolation — Customers NEVER see Owner, Kitchen, or Delivery consoles!
+            when {
+              profile.email.trim().lowercase() == OWNER_EMAIL && profile.parsedRole == UserRole.OWNER ->
+                OwnerDashboard(vm = vm, profile = profile, onToggleLanguage = toggleLanguage, onSignOut = onSignOut)
+              profile.parsedRole == UserRole.KITCHEN ->
+                KitchenDashboard(vm = vm, profile = profile, onToggleLanguage = toggleLanguage, onSignOut = onSignOut)
+              profile.parsedRole == UserRole.DELIVERY ->
+                DeliveryDashboard(vm = vm, profile = profile, onToggleLanguage = toggleLanguage, onSignOut = onSignOut)
+              else ->
+                CustomerDashboard(vm = vm, profile = profile, onToggleLanguage = toggleLanguage, onSignOut = onSignOut)
+            }
           }
         }
       }
 
-      is UiState.Error -> {
-        Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-          Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Unable to load account", style = MaterialTheme.typography.titleLarge)
-            Text(state.message, style = MaterialTheme.typography.bodyMedium)
-            Button(onClick = onSignOut) { Text("Sign out & Retry") }
-          }
-        }
-      }
-
-      is UiState.Success -> {
-        val profile = state.data
-        if (profile == null) {
-          RoleOnboardingScreen(
-            email = user.email.orEmpty(),
-            initialDisplayName = user.displayName.orEmpty(),
-            staffOffer = staffOffer,
-            busy = busy,
-            onSwitchLanguage = toggleLanguage,
-            onRegister = { name, phone, role, rank, kitchenId ->
-              vm.registerProfile(name, phone, role, rank, kitchenId)
-            },
-            onSignOut = onSignOut,
-          )
-        } else {
-          // Strict role isolation — Customers NEVER see Owner, Kitchen, or Delivery consoles!
-          when {
-            profile.email.trim().lowercase() == OWNER_EMAIL && profile.parsedRole == UserRole.OWNER ->
-              OwnerDashboard(vm = vm, profile = profile, onToggleLanguage = toggleLanguage, onSignOut = onSignOut)
-            profile.parsedRole == UserRole.KITCHEN ->
-              KitchenDashboard(vm = vm, profile = profile, onToggleLanguage = toggleLanguage, onSignOut = onSignOut)
-            profile.parsedRole == UserRole.DELIVERY ->
-              DeliveryDashboard(vm = vm, profile = profile, onToggleLanguage = toggleLanguage, onSignOut = onSignOut)
-            else ->
-              CustomerDashboard(vm = vm, profile = profile, onToggleLanguage = toggleLanguage, onSignOut = onSignOut)
-          }
-        }
-      }
+      SnackbarHost(
+        hostState = snackbarHostState,
+        modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 72.dp),
+      )
     }
-
-    SnackbarHost(
-      hostState = snackbarHostState,
-      modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 72.dp),
-    )
   }
 }

@@ -88,7 +88,7 @@ fun AuthScreen(onSwitchLanguage: () -> Unit = {}) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
           ) {
-            NavaratnaBrandMark(size = 44.dp)
+            com.example.ui.components.ProgyAnimatedEmblem(size = 68.dp, logoSize = 40.dp)
             Column {
               Text(
                 text = "Progy",

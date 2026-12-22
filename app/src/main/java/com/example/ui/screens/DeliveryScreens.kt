@@ -305,9 +305,11 @@ private fun DeliveryProfileDialog(
         OutlinedTextField(value = licenseId, onValueChange = { licenseId = it }, label = { Text("Driving License / Govt ID") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = serviceArea, onValueChange = { serviceArea = it }, label = { Text("Service Area") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = pinCode, onValueChange = { pinCode = it }, label = { Text("PIN Code") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        val localizedCheckpoints = com.example.i18n.ProgyContractsI18n.handlingCheckpoints(com.example.i18n.LocalAppLanguage.current)
+        val localizedDeliveryContract = com.example.i18n.ProgyContractsI18n.deliveryContract(com.example.i18n.LocalAppLanguage.current)
         ContractClauseCard(ProgyContracts.DELIVERY_CONTRACT_TITLE, ProgyContracts.DELIVERY_CONTRACT_CLAUSES)
-        Text("Mandatory Physical Handling Checkpoints", style = MaterialTheme.typography.labelLarge, color = Slate900)
-        ProgyContracts.DELIVERY_HANDLING_CHECKPOINTS.forEachIndexed { idx, label ->
+        Text(localizedCheckpoints.title, style = MaterialTheme.typography.labelLarge, color = Slate900)
+        localizedCheckpoints.checkpoints.forEachIndexed { idx, label ->
           Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(checked = checkedPoints[idx], onCheckedChange = { checkedPoints[idx] = it })
             Text(label, style = MaterialTheme.typography.bodySmall, color = Slate700)
@@ -317,7 +319,7 @@ private fun DeliveryProfileDialog(
           Checkbox(checked = agreed, onCheckedChange = { agreed = it })
           Text(s.deliveryAgreementCheck, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
         }
-        OutlinedTextField(value = signature, onValueChange = { signature = it }, label = { Text("Digital Signature (Type Full Name)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = signature, onValueChange = { signature = it }, label = { Text(localizedDeliveryContract.signatureLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
       }
     },
     confirmButton = {

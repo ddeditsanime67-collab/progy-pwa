@@ -225,7 +225,7 @@ class ProgyRepository(context: Context) {
   suspend fun updateSelectedLanguage(langCode: String): Result<Unit> {
     return try {
       val uid = Firebase.auth.currentUser?.uid ?: return Result.success(Unit)
-      val safeCode = if (langCode.equals("or", ignoreCase = true)) "or" else "en"
+      val safeCode = com.example.i18n.AppLanguage.fromCode(langCode).code
       db.collection("users").document(uid).update(
         mapOf("selectedLanguage" to safeCode, "updatedAt" to FieldValue.serverTimestamp())
       ).await()

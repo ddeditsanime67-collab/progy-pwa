@@ -606,3 +606,173 @@ a.btn, a.pill-btn { text-decoration: none; }
   color: var(--slate-700);
   word-break: break-all;
 }
+
+/* Multilingual script support (Odisha languages) */
+.lang-or, .lang-sbp { font-family: 'Noto Sans Oriya', 'Plus Jakarta Sans', sans-serif; }
+.lang-hi { font-family: 'Noto Sans Devanagari', 'Plus Jakarta Sans', sans-serif; }
+.lang-te { font-family: 'Noto Sans Telugu', 'Plus Jakarta Sans', sans-serif; }
+.lang-bn { font-family: 'Noto Sans Bengali', 'Plus Jakarta Sans', sans-serif; }
+.lang-ur { font-family: 'Noto Nastaliq Urdu', 'Plus Jakarta Sans', serif; line-height: 2.05; }
+.lang-sat { font-family: 'Noto Sans Ol Chiki', 'Plus Jakarta Sans', sans-serif; }
+
+/* Custom Progy Animations */
+@keyframes progyOrbit {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes progyOrbitReverse {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+@keyframes progySteamRise {
+  0% { transform: translateY(4px) scaleY(0.88); opacity: 0.25; }
+  50% { transform: translateY(-6px) scaleY(1.06); opacity: 0.92; }
+  100% { transform: translateY(-14px) scaleY(0.92); opacity: 0.12; }
+}
+@keyframes progyPulseAura {
+  0%, 100% { transform: scale(0.92); opacity: 0.48; }
+  50% { transform: scale(1.08); opacity: 0.92; }
+}
+@keyframes progyRibbonShimmer {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+@keyframes progyCardRise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes progyMarqueeScroll {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
+}
+@keyframes progyCtaGlow {
+  0%, 100% { box-shadow: 0 6px 18px rgba(16, 185, 129, 0.32); }
+  50% { box-shadow: 0 10px 28px rgba(16, 185, 129, 0.58), 0 0 0 4px rgba(16, 185, 129, 0.18); }
+}
+
+.progy-thermal-ribbon {
+  height: 4px;
+  width: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #FFEDD5, #EA580C, #10B981, #F59E0B, #EA580C, #FFEDD5);
+  background-size: 200% 100%;
+  animation: progyRibbonShimmer 3.2s linear infinite;
+}
+
+.progy-orbit-emblem {
+  position: relative;
+  width: 86px;
+  height: 86px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.progy-orbit-emblem.sm { width: 48px; height: 48px; }
+.progy-orbit-emblem .aura {
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(234,88,12,0.34) 0%, rgba(16,185,129,0.16) 52%, transparent 72%);
+  animation: progyPulseAura 2.4s ease-in-out infinite;
+  pointer-events: none;
+}
+.progy-orbit-emblem svg.orbit-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.progy-orbit-ring {
+  transform-origin: 50% 50%;
+  animation: progyOrbit 10s linear infinite;
+}
+.progy-orbit-ring-rev {
+  transform-origin: 50% 50%;
+  animation: progyOrbitReverse 7.5s linear infinite;
+}
+.progy-steam-wisp {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: progySteamRise 2.2s ease-in-out infinite;
+}
+.progy-steam-wisp:nth-child(2) { animation-delay: 0.45s; }
+.progy-steam-wisp:nth-child(3) { animation-delay: 0.9s; }
+.progy-orbit-emblem img {
+  width: 54px;
+  height: 54px;
+  border-radius: 14px;
+  object-fit: cover;
+  position: relative;
+  z-index: 2;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.25);
+}
+.progy-orbit-emblem.sm img {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+}
+
+.progy-marquee {
+  overflow: hidden;
+  background: linear-gradient(90deg, #0F172A, #1E293B, #0F172A);
+  color: #F8FAFC;
+  border-bottom: 1px solid rgba(255,255,255,0.08);
+  padding: 6px 0;
+  white-space: nowrap;
+}
+.progy-marquee-track {
+  display: inline-flex;
+  gap: 28px;
+  font-size: 12px;
+  font-weight: 600;
+  padding-left: 28px;
+  animation: progyMarqueeScroll 34s linear infinite;
+}
+.progy-marquee:hover .progy-marquee-track { animation-play-state: paused; }
+.progy-marquee-dot { color: #10B981; margin-right: 4px; }
+
+.btn-download-lg {
+  animation: progyCtaGlow 2.6s ease-in-out infinite;
+}
+.anim-rise {
+  animation: progyCardRise 0.36s ease-out both;
+}
+.contract-lang-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.contract-lang-chip {
+  border: 1px solid var(--slate-200);
+  background: #fff;
+  color: var(--slate-700);
+  border-radius: 999px;
+  padding: 6px 11px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.14s ease, background 0.16s ease, border-color 0.16s ease;
+}
+.contract-lang-chip:hover { transform: translateY(-1px); border-color: var(--saffron); }
+.contract-lang-chip.active {
+  background: var(--saffron);
+  color: #fff;
+  border-color: var(--saffron);
+}
+.contract-body-anim {
+  animation: progyCardRise 0.28s ease-out both;
+}
+.hero-animated-wrap {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  .progy-orbit-ring, .progy-orbit-ring-rev, .progy-steam-wisp, .progy-orbit-emblem .aura,
+  .progy-thermal-ribbon, .progy-marquee-track, .btn-download-lg, .anim-rise, .contract-body-anim {
+    animation: none !important;
+  }
+}

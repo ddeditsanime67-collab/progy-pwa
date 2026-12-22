@@ -9,6 +9,10 @@ import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -95,17 +99,53 @@ fun ProgyTopBar(
       }
 
       if (onToggleLanguage != null) {
-        TextButton(
-          onClick = onToggleLanguage,
-          contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-          modifier = Modifier.testTag("top_lang_toggle_button"),
-        ) {
-          Text(
-            text = strings.switchLangShort,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            color = Saffron700,
-          )
+        val currentLang = com.example.i18n.LocalAppLanguage.current
+        val switchLang = com.example.i18n.LocalLanguageSwitcher.current
+        var langMenuOpen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+        Box {
+          TextButton(
+            onClick = { langMenuOpen = true },
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+            modifier = Modifier.testTag("top_lang_toggle_button"),
+          ) {
+            Text(
+              text = strings.switchLangShort,
+              style = MaterialTheme.typography.labelMedium,
+              fontWeight = FontWeight.Bold,
+              color = Saffron700,
+            )
+          }
+          DropdownMenu(
+            expanded = langMenuOpen,
+            onDismissRequest = { langMenuOpen = false },
+          ) {
+            com.example.i18n.AppLanguage.allOdishaLanguages.forEach { lang ->
+              DropdownMenuItem(
+                text = {
+                  Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                  ) {
+                    Text(
+                      text = lang.nativeLabel,
+                      fontWeight = if (lang == currentLang) FontWeight.Bold else FontWeight.Normal,
+                      color = if (lang == currentLang) Saffron700 else Slate900,
+                    )
+                    Text(
+                      text = "${lang.englishName} • ${lang.regionHint}",
+                      style = MaterialTheme.typography.labelSmall,
+                      color = Slate500,
+                    )
+                  }
+                },
+                onClick = {
+                  langMenuOpen = false
+                  switchLang(lang)
+                },
+                modifier = Modifier.testTag("lang_option_${lang.code}"),
+              )
+            }
+          }
         }
       }
 

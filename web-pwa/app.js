@@ -5,23 +5,251 @@
   const APK_FILE = './progy-android.apk';
   const APK_FILENAME = 'Progy.apk';
   const APK_SIZE_LABEL = '35 MB';
-  const APK_SHA256 = '414b0855e4332c4c1f2539098d2d6304b246258cb05081edd0cf8dc390f22637';
+  const APK_SHA256 = '69819cc9cdff29bd4c9e64815fa041700f2514ad07e1af6cbdd1937b49fa5a70';
   const DELIVERY_FEE = 29;
   const FREE_DELIVERY_THRESHOLD = 499;
   const GST_RATE = 0.05;
   const REFUND_RULE =
     'Physical returns and taste complaints are disabled. Refunds apply strictly to verifiable errors (Spilled Food, Missing Items, or Damaged Packaging) with mandatory photo proof and manual admin approval for a partial refund.';
 
-  const KITCHEN_CLAUSES = [
-    ['Clause 1 — Hygiene & Prep Standards', 'Fresh, safe preparation under clean conditions with accurate FSSAI batch IDs, prep timestamps, and verified holding temperature checks.'],
-    ['Clause 2 — 50% Quality Breach Penalty', 'Confirmed food-quality breaches (spoiled, undercooked, contaminated, or wrong/unsafe food verified through dispute review) incur an automatic 50% payout penalty on the affected order.'],
-    ['Clause 3 — Tamper-Evident Sealing', 'Every order/tiffin must carry a unique tamper-evident seal code (NV-XXXX) before pickup to establish clear responsibility between kitchen and delivery partner.'],
+  const ODISHA_LANGS = [
+    { code: 'en', label: 'English', short: 'English', region: 'All India', dir: 'ltr' },
+    { code: 'or', label: 'ଓଡ଼ିଆ (Odia)', short: 'ଓଡ଼ିଆ', region: 'Odisha Official', dir: 'ltr' },
+    { code: 'hi', label: 'हिन्दी (Hindi)', short: 'हिन्दी', region: 'Pan Odisha', dir: 'ltr' },
+    { code: 'te', label: 'తెలుగు (Telugu)', short: 'తెలుగు', region: 'South Odisha', dir: 'ltr' },
+    { code: 'bn', label: 'বাংলা (Bengali)', short: 'বাংলা', region: 'North Odisha', dir: 'ltr' },
+    { code: 'sbp', label: 'ସମ୍ବଲପୁରୀ (Sambalpuri)', short: 'ସମ୍ବଲପୁରୀ', region: 'West Odisha', dir: 'ltr' },
+    { code: 'ur', label: 'اردو (Urdu)', short: 'اردو', region: 'Coastal Odisha', dir: 'rtl' },
+    { code: 'sat', label: 'ᱥᱟᱱᱛᱟᱲᱤ (Santali)', short: 'Santali', region: 'Mayurbhanj / Keonjhar', dir: 'ltr' },
   ];
 
-  const DELIVERY_CLAUSES = [
-    ['Clause 1 — Tamper Seal Check', 'Inspect that the kitchen tamper-evident seal is intact at pickup and never open or alter sealed food packages.'],
-    ['Clause 2 — Careful Transit & Return Check', 'Deliver within the estimated window and objectively verify unconsumed meals and seals during disputed returns.'],
-  ];
+  const MULTILINGUAL_CONTRACTS = {
+    kitchen: {
+      en: {
+        title: 'Progy Cloud Kitchen B2B Liability & FSSAI Agreement',
+        agree: 'I accept the automated 50% refund penalty for verified spoilage, spills, missing items, poor preparation, or excessive oiliness.',
+        sig: 'Digital Signature (Full Name) *',
+        clauses: [
+          ['Clause 1 — Mandatory FSSAI Compliance', 'Upload a valid FSSAI license ID and certificate photo; kept open to Owner audit.'],
+          ['Clause 2 — Automated 50% Refund Penalty', 'Photo-verified quality failures (spoilage, spills, missing items, poor prep, excessive oiliness) incur an automatic 50% penalty deducted from the settlement ledger.'],
+          ['Clause 3 — Dual-Mode Heat Guarantee', 'Scheduled Daily Lunches use thermal-retention bags; On-Demand single orders (≤ 3.5 km) require food-grade foil wrapping.'],
+          ['Clause 4 — Tamper-Evident Sealing', 'Every bag must carry a unique Progy seal code before rider handover.'],
+        ],
+      },
+      or: {
+        title: 'ପ୍ରୋଗି କ୍ଲାଉଡ୍ କିଚେନ୍ B2B ଦାୟିତ୍ୱ ଏବଂ FSSAI ଚୁକ୍ତି',
+        agree: 'ପ୍ରମାଣିତ ଗୁଣବତ୍ତା ତ୍ରୁଟି (ନଷ୍ଟ, ପଡ଼ିଯିବା, କମ୍ ଆଇଟମ୍, ଖରାପ ପ୍ରସ୍ତୁତି, ଅଧିକ ତେଲ) ହେଲେ ସ୍ୱୟଂଚାଳିତ ୫୦% ଜରିମାନା ମୁଁ ଗ୍ରହଣ କରୁଛି।',
+        sig: 'ଡିଜିଟାଲ୍ ଦସ୍ତଖତ (ପୂର୍ଣ୍ଣ ନାମ) *',
+        clauses: [
+          ['ଧାରା ୧ — ବାଧ୍ୟତାମୂଳକ FSSAI ନିୟମ', 'ବୈଧ FSSAI ଲାଇସେନ୍ସ ନମ୍ବର ଓ ପ୍ରମାଣପତ୍ର ଫଟୋ ଅପଲୋଡ୍ ବାଧ୍ୟତାମୂଳକ; ମାଲିକଙ୍କ ଯାଞ୍ଚ ପାଇଁ ଖୋଲା ରହିବ।'],
+          ['ଧାରା ୨ — ସ୍ୱୟଂଚାଳିତ ୫୦% ଜରିମାନା', 'ଫଟୋ ପ୍ରମାଣିତ ତ୍ରୁଟି (ନଷ୍ଟ, ପଡ଼ିଯିବା, କମ୍ ଆଇଟମ୍, ଅଧିକ ତେଲ) ହେଲେ କିଚେନ୍ ଲେଜର୍‌ରୁ ୫୦% କ୍ୟାଶବ୍ୟାକ୍ କଟାଯିବ।'],
+          ['ଧାରା ୩ — ଉତ୍ତାପ ଗ୍ୟାରେଣ୍ଟି', 'ଦୈନିକ ମଧ୍ୟାହ୍ନ ଭୋଜନ ପାଇଁ ଥର୍ମାଲ୍ ବ୍ୟାଗ୍ ଏବଂ ଅନ୍-ଡିମାଣ୍ଡ (≤ ୩.୫ କିମି) ପାଇଁ ଫଏଲ୍ ରାପ୍ ବାଧ୍ୟତାମୂଳକ।'],
+          ['ଧାରା ୪ — ଟ୍ୟାମ୍ପର-ସିଲ୍ ସୁରକ୍ଷା', 'ରାଇଡର୍‌ଙ୍କୁ ଦେବା ପୂର୍ବରୁ ପ୍ରତ୍ୟେକ ବ୍ୟାଗ୍‌ରେ ପ୍ରୋଗି ସିଲ୍ କୋଡ୍ ଲଗାଇବା ଆବଶ୍ୟକ।'],
+        ],
+      },
+      hi: {
+        title: 'प्रोगी क्लाउड किचन B2B दायित्व और FSSAI समझौता',
+        agree: 'मैं सत्यापित गुणवत्ता त्रुटियों (खराब भोजन, छलकना, कम आइटम, खराब तैयारी, अधिक तेल) पर स्वचालित 50% रिफंड जुर्माना स्वीकार करता/करती हूँ।',
+        sig: 'डिजिटल हस्ताक्षर (पूरा नाम) *',
+        clauses: [
+          ['धारा 1 — अनिवार्य FSSAI अनुपालन', 'वैध FSSAI लाइसेंस नंबर व प्रमाणपत्र फोटो अपलोड करना अनिवार्य है और मालिक के ऑडिट हेतु खुला रहेगा।'],
+          ['धारा 2 — स्वचालित 50% रिफंड जुर्माना', 'फोटो प्रमाणित त्रुटियों (खराब भोजन, छलकना, कम आइटम, अधिक तेल) पर लेजर से 50% जुर्माना स्वतः कटेगा।'],
+          ['धारा 3 — दोहरा हीट गारंटी मोड', 'निर्धारित दैनिक लंच के लिए थर्मल बैग और ऑन-डिमांड (≤ 3.5 किमी) ऑर्डर के लिए फूड-ग्रेड फॉयल रैप अनिवार्य है।'],
+          ['धारा 4 — टैम्पर-एविडेंट सीलिंग', 'राइडर को सौंपने से पहले हर बैग पर अनूठा प्रोगी सील कोड लगाना आवश्यक है।'],
+        ],
+      },
+      te: {
+        title: 'ప్రోగీ క్లౌడ్ కిచెన్ B2B బాధ్యత మరియు FSSAI ఒప్పందం',
+        agree: 'నిర్ధారించబడిన నాణ్యత లోపాలకు (చెడిపోవడం, ఒలికిపోవడం, తక్కువ వస్తువులు, అధిక నూనె) ఆటోమేటిక్ 50% రిఫండ్ జరిమానాకు నేను అంగీకరిస్తున్నాను.',
+        sig: 'డిజిటల్ సంతకం (పూర్తి పేరు) *',
+        clauses: [
+          ['నిబంధన 1 — తప్పనిసరి FSSAI నియమం', 'చెల్లుబాటు అయ్యే FSSAI లైసెన్స్ నంబర్ & సర్టిఫికెట్ ఫోటో అప్‌లోడ్ చేయడం తప్పనిసరి; యజమాని తనిఖీకి అందుబాటులో ఉండాలి.'],
+          ['నిబంధన 2 — ఆటోమేటిక్ 50% జరిమానా', 'ఫోటో ఆధారంతో నిర్ధారించబడిన లోపాలకు (చెడిపోవడం, ఒలికిపోవడం, తక్కువ వస్తువులు, అధిక నూనె) లెడ్జర్ నుండి 50% కట్ అవుతుంది.'],
+          ['నిబంధన 3 — డ్యూయల్-మోడ్ హీట్ గ్యారెంటీ', 'డైలీ లంచ్‌లకు థర్మల్ బ్యాగ్ మరియు ఆన్-డిమాండ్ (≤ 3.5 కి.మీ) ఆర్డర్లకు ఫాయిల్ ర్యాప్ తప్పనిసరి.'],
+          ['నిబంధన 4 — ట్యాంపర్-సీల్ భద్రత', 'రైడర్‌కు ఇచ్చే ముందు ప్రతి బ్యాగ్‌కు ప్రత్యేకమైన ప్రోగీ సీల్ కోడ్ వేయాలి.'],
+        ],
+      },
+      bn: {
+        title: 'প্রোগি ক্লাউড কিচেন B2B দায়বদ্ধতা ও FSSAI চুক্তি',
+        agree: 'প্রমাণিত মানের ত্রুটির (নষ্ট খাবার, পড়ে যাওয়া, কম আইটেম, অতিরিক্ত তেল) জন্য স্বয়ংক্রিয় ৫০% জরিমানা আমি মেনে নিচ্ছি।',
+        sig: 'ডিজিটাল স্বাক্ষর (পূর্ণ নাম) *',
+        clauses: [
+          ['ধারা ১ — বাধ্যতামূলক FSSAI নিয়ম', 'বৈধ FSSAI লাইসেন্স নম্বর ও শংসাপত্রের ছবি আপলোড করা বাধ্যতামূলক এবং মালিকের অডিটের জন্য উন্মুক্ত থাকবে।'],
+          ['ধারা ২ — স্বয়ংক্রিয় ৫০% রিফান্ড জরিমানা', 'ছবির প্রমাণসহ নিশ্চিত ত্রুটির ক্ষেত্রে (নষ্ট, পড়ে যাওয়া, কম আইটেম, অতিরিক্ত তেল) লেজার থেকে ৫০% কাটা হবে।'],
+          ['ধারা ৩ — তাপ গ্যারান্টি নিয়ম', 'দৈনিক লাঞ্চের জন্য থার্মাল ব্যাগ এবং অন-ডিমান্ড (≤ ৩.৫ কিমি) অর্ডারের জন্য ফয়েল র‍্যাপ বাধ্যতামূলক।'],
+          ['ধারা ৪ — ট্যাম্পার-এভিডেন্ট সিল', 'রাইডারের হাতে দেওয়ার আগে প্রতিটি ব্যাগে ইউনিক প্রোগি সিল কোড লাগাতে হবে।'],
+        ],
+      },
+      sbp: {
+        title: 'ପ୍ରୋଗି କ୍ଲାଉଡ୍ କିଚେନ୍ B2B ଦାୟିତ୍ୱ ଆରୁ FSSAI ଚୁକ୍ତି (ସମ୍ବଲପୁରୀ)',
+        agree: 'ଖାନା ଖରାପ୍, ପଡ଼ିଯିବା, କମ୍ ଆଇଟମ୍ କିମ୍ବା ବେଶୀ ତେଲ୍ ପ୍ରମାଣିତ ହେଲେ ଆପେ ଆପେ ୫୦% ଜରିମାନା ମୁଇଁ ମାନୁଛେଁ।',
+        sig: 'ଡିଜିଟାଲ୍ ଦସ୍ତଖତ (ପୁରା ନାଁ) *',
+        clauses: [
+          ['ଧାରା ୧ — ଜରୁରୀ FSSAI ନିୟମ୍', 'ଠିକ୍ FSSAI ଲାଇସେନ୍ସ ନମ୍ବର୍ ଆରୁ ସାର୍ଟିଫିକେଟ୍ ଫଟୋ ଅପଲୋଡ୍ କର୍‌ବାର୍‌ଟା ଜରୁରୀ ଆଏ।'],
+          ['ଧାରା ୨ — ଆପେ ଆପେ ୫୦% ଜରିମାନା', 'ଫଟୋ ପ୍ରମାଣ ସାଙ୍ଗେ ଖାନା ଖରାପ୍, ପଡ଼ିଯିବା, କମ୍ ଆଇଟମ୍ କିମ୍ବା ବେଶୀ ତେଲ୍ ହେଲେ ୫୦% ଟଁକା କଟ୍‌ବା।'],
+          ['ଧାରା ୩ — ଗରମ୍ ରଖବାର୍ ନିୟମ୍', 'ଡେଲି ଲଞ୍ଚ୍ ଲାଗି ଥର୍ମାଲ୍ ବ୍ୟାଗ୍ ଆରୁ ଅନ୍-ଡିମାଣ୍ଡ (≤ ୩.୫ କିମି) ଲାଗି ଫଏଲ୍ ରାପ୍ ଜରୁରୀ।'],
+          ['ଧାରା ୪ — ଟ୍ୟାମ୍ପର-ସିଲ୍ ସୁରକ୍ଷା', 'ଡେଲିଭରି ପିଲାକେ ଦେବାର୍ ଆଗ୍‌ରୁ ସବୁ ବ୍ୟାଗ୍‌ନେ ପ୍ରୋଗି ସିଲ୍ କୋଡ୍ ଲଗାବାର୍ ଜରୁରୀ।'],
+        ],
+      },
+      ur: {
+        title: 'پروگی کلاؤڈ کچن B2B ذمہ داری اور FSSAI معاہدہ',
+        agree: 'میں ثابت شدہ معیار کی غلطیوں (خراب کھانا، گرنا، کم اشیاء، زیادہ تیل) پر خودکار 50% جرمانہ قبول کرتا/کرتی ہوں۔',
+        sig: 'ڈیجیٹل دستخط (پورا نام) *',
+        clauses: [
+          ['شق 1 — لازمی FSSAI تعمیل', 'درست FSSAI لائسنس نمبر اور سرٹیفکیٹ کی تصویر اپلوڈ کرنا لازمی ہے اور مالک کے آڈٹ کے لیے دستیاب رہے گی۔'],
+          ['شق 2 — خودکار 50% ریفنڈ جرمانہ', 'تصویری ثبوت کے ساتھ ثابت شدہ نقائص پر سیٹلمنٹ لیجر سے خودکار 50% جرمانہ کٹے گا۔'],
+          ['شق 3 — حرارت کی ضمانت', 'روزانہ لنچ کے لیے تھرمل بیگ اور آن ڈیمانڈ (≤ 3.5 کلومیٹر) آرڈرز پر فوڈ گریڈ فوائل ریپ لازم ہے۔'],
+          ['شق 4 — ٹیمپر ایویڈنٹ سیل', 'رائیڈر کے حوالے کرنے سے پہلے ہر بیگ پر منفرد پروگی سیل کوڈ لگانا ضروری ہے۔'],
+        ],
+      },
+      sat: {
+        title: 'ᱥᱟᱱᱛᱟᱲᱤ — Progy Kitchen B2B Chuki ar FSSAI Niyom',
+        agree: 'Proman akan bhul (kharap joma, chhiriyau, kom item, barti sunum) lagit 50% refund juryamana in manao-eta.',
+        sig: 'Digital Dastakhat (Pura Nutum) *',
+        clauses: [
+          ['Dhara 1 — Jaruri FSSAI Niyom', 'Thik FSSAI license ID ar certificate photo upload do jaruri ge, ar Malik audit lagit khula tahena.'],
+          ['Dhara 2 — 50% Juryamana', 'Photo proman te joma kharap, chhiriyau, kom item, ba barti sunum lenkhan 50% taka ledger khon katok’a.'],
+          ['Dhara 3 — Lolorok’ Guarantee', 'Daily Lunch lagit thermal bag ar On-Demand (≤ 3.5 km) order re food-grade foil wrap jaruri ge.'],
+          ['Dhara 4 — Tamper-Seal Rakhya', 'Rider thec em lahare joto bag re Progy seal code lagao jaruri ge.'],
+        ],
+      },
+    },
+    delivery: {
+      en: {
+        title: 'Progy Delivery Partner Physical Handling Protocol',
+        agree: 'I confirm I will follow upright transit, liquid-lid & tamper-seal checks, foil-wrap/thermal verification, and smooth braking.',
+        sig: 'Digital Signature (Full Name) *',
+        clauses: [
+          ['Checkpoint 1 — Upright Transit', 'Keep containers flat and level inside the carrier; never tilt liquid curries.'],
+          ['Checkpoint 2 — Liquid & Seal Check', 'Inspect tamper-evident seals and liquid lids intact before departure.'],
+          ['Checkpoint 3 — Heat Mode Verification', 'Confirm foil wrapping on On-Demand (≤ 3.5 km) or thermal bag on Scheduled Lunches.'],
+          ['Checkpoint 4 — Safe Braking', 'Brake smoothly over bumps and turns to prevent spills.'],
+        ],
+      },
+      or: {
+        title: 'ପ୍ରୋଗି ଡେଲିଭରି ପାର୍ଟନର ଖାଦ୍ୟ ସୁରକ୍ଷା ପ୍ରୋଟୋକଲ୍',
+        agree: 'ମୁଁ ଖାଦ୍ୟ ନ ପଡ଼ିବା, ସିଧା ରଖିବା, ଫଏଲ୍ ରାପ୍ ଏବଂ ଥର୍ମାଲ୍ ବ୍ୟାଗ୍ ନିୟମ ମାନିବି ବୋଲି ନିଶ୍ଚିତ କରୁଛି।',
+        sig: 'ଡିଜିଟାଲ୍ ଦସ୍ତଖତ (ପୂର୍ଣ୍ଣ ନାମ) *',
+        clauses: [
+          ['ଚେକପଏଣ୍ଟ ୧ — ସିଧା ପରିବହନ', 'ବ୍ୟାଗ୍ ଭିତରେ ଡବାଗୁଡ଼ିକୁ ସିଧା ରଖନ୍ତୁ; ତରଳ ତରକାରୀକୁ ଢାଳନ୍ତୁ ନାହିଁ।'],
+          ['ଚେକପଏଣ୍ଟ ୨ — ଢାଙ୍କୁଣି ଓ ସିଲ୍ ଯାଞ୍ଚ', 'ବାହାରିବା ପୂର୍ବରୁ ଟ୍ୟାମ୍ପର-ସିଲ୍ ଏବଂ ଢାଙ୍କୁଣି ଠିକ୍ ଅଛି କି ନାହିଁ ଯାଞ୍ଚ କରନ୍ତୁ।'],
+          ['ଚେକପଏଣ୍ଟ ୩ — ଉତ୍ତାପ ମୋଡ୍ ଯାଞ୍ଚ', 'ଅନ୍-ଡିମାଣ୍ଡ (≤ ୩.୫ କିମି) ଅର୍ଡରରେ ଫଏଲ୍ ରାପ୍ ଏବଂ ମଧ୍ୟାହ୍ନ ଭୋଜନରେ ଥର୍ମାଲ୍ ବ୍ୟାଗ୍ ନିଶ୍ଚିତ କରନ୍ତୁ।'],
+          ['ଚେକପଏଣ୍ଟ ୪ — ସୁରକ୍ଷିତ ବ୍ରେକିଂ', 'ଖାଦ୍ୟ ନ ପଡ଼ିବା ପାଇଁ ହମ୍ପ୍ ଏବଂ ମୋଡ଼ରେ ଧୀରେ ବ୍ରେକ୍ ଲଗାନ୍ତୁ।'],
+        ],
+      },
+      hi: {
+        title: 'प्रोगी डिलीवरी पार्टनर भौतिक हैंडलिंग प्रोटोकॉल',
+        agree: 'मैं सीधा परिवहन, टैम्पर-सील जांच, फॉयल रैप/थर्मल बैग और सुरक्षित ब्रेकिंग के सभी नियमों का पालन करूँगा/करूँगी।',
+        sig: 'डिजिटल हस्ताक्षर (पूरा नाम) *',
+        clauses: [
+          ['चेकपॉइंट 1 — सीधा परिवहन', 'डिब्बों को बैग में सीधा और समतल रखें; तरल करी को कभी न झुकाएं।'],
+          ['चेकपॉइंट 2 — ढक्कन और सील जांच', 'निकलने से पहले टैम्पर-सील और ढक्कन सुरक्षित जांचें।'],
+          ['चेकपॉइंट 3 — हीट मोड सत्यापन', 'ऑन-डिमांड (≤ 3.5 किमी) पर फॉयल रैप और लंच पर थर्मल बैग सुनिश्चित करें।'],
+          ['चेकपॉइंट 4 — सुरक्षित ब्रेकिंग', 'स्पीड ब्रेकर पर धीरे ब्रेक लगाएं ताकि खाना न छलके।'],
+        ],
+      },
+      te: {
+        title: 'ప్రోగీ డెలివరీ పార్ట్‌నర్ ఫిజికల్ హ్యాండ్లింగ్ ప్రోటోకాల్',
+        agree: 'ఆహారం ఒలికిపోకుండా నివారించడం, నిలువు రవాణా, ఫాయిల్ ర్యాప్ & థర్మల్ బ్యాగ్ నియమాలన్నీ పాటిస్తానని నిర్ధారిస్తున్నాను.',
+        sig: 'డిజిటల్ సంతకం (పూర్తి పేరు) *',
+        clauses: [
+          ['చెక్‌పాయింట్ 1 — నిలువు రవాణా', 'కంటైనర్లను బ్యాగ్ లోపల నిటారుగా ఉంచండి; లిక్విడ్ కూరలను వంచవద్దు.'],
+          ['చెక్‌పాయింట్ 2 — మూత & సీల్ తనిఖీ', 'బయలుదేరే ముందు ట్యాంపర్ సీల్ & మూతలు సురక్షితంగా ఉన్నాయని నిర్ధారించండి.'],
+          ['చెక్‌పాయింట్ 3 — హీట్ మోడ్ తనిఖీ', 'ఆన్-డిమాండ్ (≤ 3.5 కి.మీ) కు ఫాయిల్ ర్యాప్, డైలీ లంచ్‌కు థర్మల్ బ్యాగ్ తనిఖీ చేయండి.'],
+          ['చెక్‌పాయింట్ 4 — సురక్షిత బ్రేకింగ్', 'స్పీడ్ బ్రేకర్ల వద్ద నెమ్మదిగా బ్రేక్ వేయండి.'],
+        ],
+      },
+      bn: {
+        title: 'প্রোগি ডেলিভারি পার্টনার ফিজিক্যাল হ্যান্ডলিং প্রোটোকল',
+        agree: 'আমি খাবার পড়া রোধ, সোজা পরিবহন, ফয়েল র‍্যাপ ও থার্মাল ব্যাগের সব নিয়ম মেনে চলব বলে নিশ্চিত করছি।',
+        sig: 'ডিজিটাল স্বাক্ষর (পূর্ণ নাম) *',
+        clauses: [
+          ['চেকপয়েন্ট ১ — সোজা পরিবহন', 'ব্যাগের ভেতরে পাত্রগুলো সমান ও সোজা রাখুন।'],
+          ['চেকপয়েন্ট ২ — ঢাকনা ও সিল পরীক্ষা', 'রওনা হওয়ার আগে ট্যাম্পার সিল ও ঢাকনা অক্ষত আছে কিনা দেখুন।'],
+          ['চেকপয়েন্ট ৩ — তাপ মোড যাচাই', 'অন-ডিমান্ড (≤ ৩.৫ কিমি) অর্ডারে ফয়েল র‍্যাপ এবং লাঞ্চে থার্মাল ব্যাগ নিশ্চিত করুন।'],
+          ['চেকপয়েন্ট ৪ — নিরাপদ ব্রেকিং', 'বাম্প ও বাঁকে ধীরে ব্রেক করুন যাতে খাবার না পড়ে।'],
+        ],
+      },
+      sbp: {
+        title: 'ପ୍ରୋଗି ଡେଲିଭରି ପାର୍ଟନର ଖାନା ସୁରକ୍ଷା ନିୟମ୍ (ସମ୍ବଲପୁରୀ)',
+        agree: 'ମୁଇଁ ଖାନା ନାଇ ପଡ଼୍‌ବାର୍, ସିଧା ରଖବାର୍, ଫଏଲ୍ ରାପ୍ ଆରୁ ଥର୍ମାଲ୍ ବ୍ୟାଗ୍ ନିୟମ୍ ମାନ୍‌ମି ବୋଲି ପକ୍କା କରୁଛେଁ।',
+        sig: 'ଡିଜିଟାଲ୍ ଦସ୍ତଖତ (ପୁରା ନାଁ) *',
+        clauses: [
+          ['ଚେକପଏଣ୍ଟ ୧ — ସିଧା ନେବା', 'ବ୍ୟାଗ୍ ଭିତ୍‌ରେ ଡବାକେ ସିଧା ରଖୁନ୍; ଝୋଲ୍ ତୁନ୍‌କେ ତେର୍‌ଛା ନାଇ କର୍‌ବେ।'],
+          ['ଚେକପଏଣ୍ଟ ୨ — ଢାଙ୍କୁଣି ଆରୁ ସିଲ୍ ଦେଖବା', 'ବାହାର୍‌ବାର୍ ଆଗ୍‌ରୁ ଟ୍ୟାମ୍ପର-ସିଲ୍ ଆରୁ ଢାଙ୍କୁଣି ଯାଞ୍ଚ୍ କରୁନ୍।'],
+          ['ଚେକପଏଣ୍ଟ ୩ — ଗରମ୍ ମୋଡ୍ ଦେଖବା', 'ଅନ୍-ଡିମାଣ୍ଡ (≤ ୩.୫ କିମି) ଅର୍ଡର୍‌ନେ ଫଏଲ୍ ରାପ୍ ଆରୁ ଡେଲି ଲଞ୍ଚ୍‌ନେ ଥର୍ମାଲ୍ ବ୍ୟାଗ୍ ଦେଖୁନ୍।'],
+          ['ଚେକପଏଣ୍ଟ ୪ — ଠିକ୍ ବ୍ରେକ୍ ମାର୍‌ବା', 'ହମ୍ପ୍‌ନେ ଧୀରେ ବ୍ରେକ୍ ମାରୁନ୍ ଯେନ୍ତା ଖାନା ନାଇ ଛିଟ୍‌କୁ।'],
+        ],
+      },
+      ur: {
+        title: 'پروگی ڈیلیوری پارٹنر فزیکل ہینڈلنگ پروٹوکول',
+        agree: 'میں کھانا نہ گرنے، سیدھا رکھنے، فوائل ریپ اور تھرمل بیگ کے تمام اصولوں پر عمل کروں گا/گی۔',
+        sig: 'ڈیجیٹل دستخط (پورا نام) *',
+        clauses: [
+          ['چیک پوائنٹ 1 — سیدھا نقل و حمل', 'ڈبوں کو بیگ میں سیدھا رکھیں؛ سالن کو کبھی نہ جھکائیں۔'],
+          ['چیک پوائنٹ 2 — ڈھکن اور سیل جانچ', 'روانہ ہونے سے پہلے ٹیمپر سیل اور ڈھکن محفوظ چیک کریں۔'],
+          ['چیک پوائنٹ 3 — ہیٹ موڈ تصدیق', 'آن ڈیمانڈ پر فوائل ریپ اور لنچ پر تھرمل بیگ چیک کریں۔'],
+          ['چیک پوائنٹ 4 — محفوظ بریکنگ', 'اسپیڈ بریکر پر آہستہ بریک لگائیں تاکہ کھانا نہ گرے۔'],
+        ],
+      },
+      sat: {
+        title: 'ᱥᱟᱱᱛᱟᱲᱤ — Progy Delivery Physical Handling Protocol',
+        agree: 'In sure-eta je in chhiriyau ban hoi, sojhe idi, foil wrap ar thermal bag joto checkpoint in manao-eta.',
+        sig: 'Digital Dastakhat (Pura Nutum) *',
+        clauses: [
+          ['Checkpoint 1 — Sojhe Idi', 'Container ko bag bhitar sojhe doho me; ras/jhol utu alo bankao me.'],
+          ['Checkpoint 2 — Seal ar Dhakna Nel', 'Chakhao lahare tamper seal ar dhakna thik mena’a se ban nel me.'],
+          ['Checkpoint 3 — Heat Mode Nel', 'On-Demand (≤ 3.5 km) re foil wrap ar Daily Lunch re thermal bag check me.'],
+          ['Checkpoint 4 — Safe Braking', 'Bump ar ghurao thec bai-bai te brake lagao me.'],
+        ],
+      },
+    },
+  };
+
+  const KITCHEN_CLAUSES = MULTILINGUAL_CONTRACTS.kitchen.en.clauses;
+  const DELIVERY_CLAUSES = MULTILINGUAL_CONTRACTS.delivery.en.clauses;
+
+  function progyEmblemHtml(isSmall = false) {
+    return `
+      <div class="progy-orbit-emblem ${isSmall ? 'sm' : ''}">
+        <div class="aura"></div>
+        <svg class="orbit-svg" viewBox="0 0 100 100" aria-hidden="true">
+          <g class="progy-orbit-ring">
+            <circle cx="50" cy="50" r="44" fill="none" stroke="#EA580C" stroke-width="2.4" stroke-dasharray="10 12" stroke-linecap="round" opacity="0.85" />
+            <circle cx="94" cy="50" r="3.6" fill="#10B981" />
+          </g>
+          <g class="progy-orbit-ring-rev">
+            <circle cx="50" cy="50" r="36" fill="none" stroke="#10B981" stroke-width="1.5" stroke-dasharray="16 20" stroke-linecap="round" opacity="0.65" />
+          </g>
+          <path class="progy-steam-wisp" d="M38 22 C35 16, 41 12, 38 6" fill="none" stroke="#FB923C" stroke-width="2.1" stroke-linecap="round" />
+          <path class="progy-steam-wisp" d="M50 20 C47 14, 53 10, 50 4" fill="none" stroke="#FBBF24" stroke-width="2.1" stroke-linecap="round" />
+          <path class="progy-steam-wisp" d="M62 22 C59 16, 65 12, 62 6" fill="none" stroke="#34D399" stroke-width="2.1" stroke-linecap="round" />
+        </svg>
+        <img src="./assets/logo.jpg" alt="Progy emblem" />
+      </div>
+    `;
+  }
+
+  function renderMultilingualContractBox(type, toneClass = 'crimson') {
+    const langMeta = ODISHA_LANGS.find((l) => l.code === ui.contractLang) || ODISHA_LANGS[0];
+    const doc = MULTILINGUAL_CONTRACTS[type][langMeta.code] || MULTILINGUAL_CONTRACTS[type].en;
+    return `
+      <div class="stack contract-lang-wrap">
+        <div class="progy-thermal-ribbon"></div>
+        <div class="row-between">
+          <strong class="small" style="color:var(--saffron-dark);">🌐 Read in Odisha Language (${ODISHA_LANGS.length} languages)</strong>
+          <span class="chip-badge ${type === 'kitchen' ? 'badge-crimson' : 'badge-emerald'}">${type === 'kitchen' ? '50% Penalty Clause' : 'Handling Protocol'}</span>
+        </div>
+        <div class="contract-lang-bar">
+          ${ODISHA_LANGS.map((l) => `<button type="button" class="contract-lang-chip ${l.code === langMeta.code ? 'active' : ''} lang-${l.code}" data-act="set-contract-lang" data-lang="${l.code}">${esc(l.short)}</button>`).join('')}
+        </div>
+        <div class="callout ${toneClass} stack contract-body-anim lang-${langMeta.code}" dir="${langMeta.dir}">
+          <strong>${esc(doc.title)}</strong>
+          ${doc.clauses.map(([h, b]) => `<div><strong>${esc(h)}</strong><div class="small">${esc(b)}</div></div>`).join('')}
+        </div>
+      </div>
+    `;
+  }
 
   const BROWSE_FILTERS = ['All', 'Top Rated', 'Fast Delivery', 'Daily Tiffin', 'Biryani', 'North Indian', 'South Indian', 'Healthy Bowls', 'Pure Veg', 'Fresh Vegetables'];
   const PAYMENT_METHODS = ['UPI (Mock)', 'Card (Mock)', 'Cash on Delivery'];
@@ -204,6 +432,8 @@
     newKitchenMode: false,
     newPartnerMode: false,
     deferredPrompt: null,
+    contractLang: 'or',
+    hubContractType: 'kitchen',
   };
 
   const save = () => {
@@ -359,12 +589,18 @@
     const addr = selectedAddress();
     const who = ui.role === 'CUSTOMER' ? data.customerProfile.name : ui.role === 'KITCHEN' ? activeKitchen().name : activePartner().fullName;
     const unread = unreadCount();
+    const marqueeItems = [
+      'English', 'ଓଡ଼ିଆ (Odia)', 'हिन्दी (Hindi)', 'తెలుగు (Telugu)', 'বাংলা (Bengali)',
+      'ସମ୍ବଲପୁରୀ (Sambalpuri)', 'اردو (Urdu)', 'ᱥᱟᱱᱛᱟᱲᱤ (Santali)',
+      'FSSAI Audited Kitchens', '50% Quality Penalty Protection', 'Dual-Mode Thermal Guarantee',
+    ];
+    const marqueeHtml = marqueeItems.map((t) => `<span><span class="progy-marquee-dot">●</span>${esc(t)}</span>`).join('');
     return `
       <header class="topbar">
         <div class="topbar-inner">
           <div class="topbar-row">
             <div class="brand">
-              <img src="./assets/logo.jpg" alt="Progy logo" />
+              ${progyEmblemHtml(true)}
               <div>
                 <div class="brand-title">Progy</div>
                 <div class="brand-sub">${esc(who)}</div>
@@ -388,6 +624,9 @@
           </div>
         </div>
       </header>
+      <div class="progy-marquee" aria-label="Supported Odisha languages and guarantees">
+        <div class="progy-marquee-track">${marqueeHtml}${marqueeHtml}</div>
+      </div>
     `;
   }
 
@@ -441,15 +680,20 @@
     return `
       <div class="desktop-split with-cart">
         <div class="stack">
-          <div class="hero">
+          <div class="hero anim-rise">
             <img src="./assets/hero.jpg" alt="Progy meals" />
             <div class="hero-overlay">
-              <span class="chip-badge badge-emerald" style="align-self:flex-start;">50% BREACH PENALTY BACKED</span>
-              <h1>Contract-Verified Kitchens. Full Meal Traceability. Fair Refunds.</h1>
-              <p>Every order ships with a tamper-evident NV seal, FSSAI batch ID, and chef temp check.</p>
+              <div class="hero-animated-wrap">
+                ${progyEmblemHtml(false)}
+                <div class="stack" style="gap:6px;flex:1;min-width:220px;">
+                  <span class="chip-badge badge-emerald" style="align-self:flex-start;">50% BREACH PENALTY • 8 ODISHA LANGUAGES</span>
+                  <h1>Contract-Verified Kitchens. Full Meal Traceability. Fair Refunds.</h1>
+                </div>
+              </div>
+              <p>Read FSSAI &amp; handling contracts in English, Odia, Hindi, Telugu, Bengali, Sambalpuri, Urdu &amp; Santali.</p>
               <div class="row">
                 <a class="btn emerald" href="${APK_FILE}" download="${APK_FILENAME}">⬇ Download Android APK</a>
-                <button class="btn" data-act="open-download">View Trust Badges &amp; Guide</button>
+                <button class="btn" data-act="open-download">Contracts &amp; Trust Badges</button>
                 <button class="btn outline" style="color:#fff;border-color:rgba(255,255,255,0.65);" data-act="set-tab" data-tab="TRACK_TRACE">Track &amp; Trace</button>
               </div>
             </div>
@@ -635,11 +879,9 @@
           <div><label class="field-label">FSSAI / Hygiene ID</label><input class="input" name="hygiene" value="${existing ? esc(existing.hygieneId) : 'FSSAI-OD-2026-'}" /></div>
           <div style="grid-column:span 2;"><label class="field-label">Pickup Address</label><input class="input" name="address" value="${existing ? esc(existing.pickupAddress) : ''}" /></div>
         </div>
-        <div class="callout crimson stack">
-          ${KITCHEN_CLAUSES.map(([h, b]) => `<div><strong>${esc(h)}</strong><div class="small">${esc(b)}</div></div>`).join('')}
-        </div>
-        <label class="row" style="cursor:pointer;"><input type="checkbox" name="agreed" required /> <span class="small">I agree to hygiene standards, tamper sealing, and the automatic <strong>50% Quality Breach Penalty</strong>.</span></label>
-        <div><label class="field-label">Digital Signature (Full Name) *</label><input class="input" name="signature" placeholder="Type full name to sign" required /></div>
+        ${renderMultilingualContractBox('kitchen', 'crimson')}
+        <label class="row" style="cursor:pointer;"><input type="checkbox" name="agreed" required /> <span class="small lang-${esc(ui.contractLang)}" dir="${ui.contractLang === 'ur' ? 'rtl' : 'ltr'}">${esc((MULTILINGUAL_CONTRACTS.kitchen[ui.contractLang] || MULTILINGUAL_CONTRACTS.kitchen.en).agree)}</span></label>
+        <div><label class="field-label lang-${esc(ui.contractLang)}">${esc((MULTILINGUAL_CONTRACTS.kitchen[ui.contractLang] || MULTILINGUAL_CONTRACTS.kitchen.en).sig)}</label><input class="input" name="signature" placeholder="Type full name to sign" required /></div>
         <button class="btn emerald full" type="submit">Sign Contract & Activate Kitchen</button>
       </form>
     `;
@@ -673,7 +915,7 @@
         : `<div class="card stack" style="border-color:var(--emerald-bright);">
             <div class="row-between"><h3>Signed Quality Assurance Contract</h3><span class="chip-badge badge-emerald">Verified</span></div>
             <div class="callout emerald"><strong>${esc(k.name)}</strong> • Signed by <strong>${esc(k.signature)}</strong> on ${esc(k.signedAt)}</div>
-            ${KITCHEN_CLAUSES.map(([h, b]) => `<div><strong>${esc(h)}</strong><div class="muted">${esc(b)}</div></div>`).join('')}
+            ${renderMultilingualContractBox('kitchen', 'crimson')}
           </div>`}</div>`;
     }
     if (ui.kitchenTab === 'DAILY_MEALS') {
@@ -734,11 +976,9 @@
           <div><label class="field-label">ID / License Ref</label><input class="input" name="license" value="${existing ? esc(existing.licenseOrId) : 'DL-OD-2026-'}" /></div>
           <div style="grid-column:span 2;"><label class="field-label">Service Area</label><input class="input" name="area" value="${existing ? esc(existing.serviceArea) : 'Saheed Nagar & Central'}" /></div>
         </div>
-        <div class="callout emerald stack">
-          ${DELIVERY_CLAUSES.map(([h, b]) => `<div><strong>${esc(h)}</strong><div class="small">${esc(b)}</div></div>`).join('')}
-        </div>
-        <label class="row" style="cursor:pointer;"><input type="checkbox" name="agreed" required /> <span class="small">I agree to inspect tamper seals intact at pickup and honestly verify disputed returns.</span></label>
-        <div><label class="field-label">Digital Signature (Full Name) *</label><input class="input" name="signature" placeholder="Type full name to sign" required /></div>
+        ${renderMultilingualContractBox('delivery', 'emerald')}
+        <label class="row" style="cursor:pointer;"><input type="checkbox" name="agreed" required /> <span class="small lang-${esc(ui.contractLang)}" dir="${ui.contractLang === 'ur' ? 'rtl' : 'ltr'}">${esc((MULTILINGUAL_CONTRACTS.delivery[ui.contractLang] || MULTILINGUAL_CONTRACTS.delivery.en).agree)}</span></label>
+        <div><label class="field-label lang-${esc(ui.contractLang)}">${esc((MULTILINGUAL_CONTRACTS.delivery[ui.contractLang] || MULTILINGUAL_CONTRACTS.delivery.en).sig)}</label><input class="input" name="signature" placeholder="Type full name to sign" required /></div>
         <button class="btn emerald full" type="submit">Sign Handling Contract & Join</button>
       </form>
     `;
@@ -760,7 +1000,7 @@
     `;
     if (ui.newPartnerMode) return `<div class="stack">${switcher}${renderDeliveryForm(null)}</div>`;
     if (!p.contractSigned || ui.deliveryTab === 'CONTRACT') {
-      return `<div class="stack">${switcher}${!p.contractSigned ? renderDeliveryForm(p) : `<div class="card stack" style="border-color:var(--emerald-bright);"><h3>Signed Handling & Seal Contract</h3><div class="callout emerald">Signed by <strong>${esc(p.signature)}</strong> • ${esc(p.signedAt)}</div>${DELIVERY_CLAUSES.map(([h, b]) => `<div><strong>${esc(h)}</strong><div class="muted">${esc(b)}</div></div>`).join('')}</div>`}</div>`;
+      return `<div class="stack">${switcher}${!p.contractSigned ? renderDeliveryForm(p) : `<div class="card stack" style="border-color:var(--emerald-bright);"><h3>Signed Handling & Seal Contract</h3><div class="callout emerald">Signed by <strong>${esc(p.signature)}</strong> • ${esc(p.signedAt)}</div>${renderMultilingualContractBox('delivery', 'emerald')}</div>`}</div>`;
     }
     if (ui.deliveryTab === 'ACTIVE_DELIVERY') {
       const active = data.orders.filter((o) => o.deliveryPartnerId === p.id && o.status !== 'DELIVERED');
@@ -820,9 +1060,9 @@
   function renderDownloadPage() {
     return `
       <div class="stack">
-        <div class="dl-hero">
+        <div class="dl-hero anim-rise">
           <div class="dl-hero-top">
-            <img src="./assets/logo.jpg" alt="Progy Android app icon" class="dl-hero-logo" />
+            ${progyEmblemHtml(false)}
             <div style="flex:1;min-width:220px;">
               <h1 style="font-size:clamp(22px,3vw,30px);margin-bottom:6px;">Download Progy for Android</h1>
               <div class="dl-meta">
@@ -832,7 +1072,7 @@
                 <span>•</span>
                 <span>Size: <strong>${APK_SIZE_LABEL}</strong></span>
                 <span>•</span>
-                <span>Android 7.0+ (API 24+)</span>
+                <span>8 Odisha Languages</span>
               </div>
             </div>
           </div>
@@ -906,6 +1146,19 @@
               <div><strong>Install &amp; Open Progy</strong><div class="muted">Tap <strong>Install</strong>, then open Progy — 100% free with no login wall or hidden fees.</div></div>
             </div>
           </div>
+        </div>
+        <div class="card stack anim-rise">
+          <div class="row-between">
+            <div>
+              <h3>Multilingual Contracts &amp; Safety Hub (All Odisha Languages)</h3>
+              <div class="muted">Read every partner &amp; handling rule clearly in English, Odia, Hindi, Telugu, Bengali, Sambalpuri, Urdu, or Santali.</div>
+            </div>
+            <div class="row">
+              <button type="button" class="filter-chip ${ui.hubContractType === 'kitchen' ? 'active' : ''}" data-act="set-hub-contract" data-type="kitchen">Kitchen Liability</button>
+              <button type="button" class="filter-chip ${ui.hubContractType === 'delivery' ? 'active' : ''}" data-act="set-hub-contract" data-type="delivery">Delivery Handling</button>
+            </div>
+          </div>
+          ${renderMultilingualContractBox(ui.hubContractType, ui.hubContractType === 'kitchen' ? 'crimson' : 'emerald')}
         </div>
       </div>
     `;
@@ -1096,6 +1349,8 @@
       render(); return;
     }
     if (act === 'set-filter') { ui.filter = el.dataset.filter; render(); return; }
+    if (act === 'set-contract-lang') { ui.contractLang = el.dataset.lang; render(); return; }
+    if (act === 'set-hub-contract') { ui.hubContractType = el.dataset.type; render(); return; }
     if (act === 'open-menu') { ui.modal = { type: 'MENU', id: el.dataset.id }; renderModal(); return; }
     if (act === 'open-cart') { ui.modal = { type: 'CART' }; renderModal(); return; }
     if (act === 'open-notifs') { ui.modal = { type: 'NOTIFS' }; renderModal(); return; }

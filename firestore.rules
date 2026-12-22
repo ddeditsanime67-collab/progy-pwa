@@ -62,7 +62,7 @@ service cloud.firestore {
         && (!('kitchenId' in data) || (data.kitchenId is string && data.kitchenId.size() <= 128))
         && (!('preferredBudget' in data) || (data.preferredBudget is int && data.preferredBudget >= 50 && data.preferredBudget <= 50000))
         && (!('dietaryPref' in data) || (data.dietaryPref is string && data.dietaryPref.size() <= 40))
-        && (!('selectedLanguage' in data) || (data.selectedLanguage in ['en', 'or']))
+        && (!('selectedLanguage' in data) || (data.selectedLanguage in ['en', 'or', 'hi', 'te', 'bn', 'sbp', 'ur', 'sat']))
         && (!('progyNetworkOptIn' in data) || data.progyNetworkOptIn is bool)
         && isValidTimestamp(data.createdAt)
         && isValidTimestamp(data.updatedAt);
