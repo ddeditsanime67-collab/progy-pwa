@@ -1,0 +1,24 @@
+{
+  "name": "Progy — Food Delivery & Quality Accountability",
+  "short_name": "Progy",
+  "description": "3-sided food delivery, daily-meal subscription, and quality-accountability platform with contract-verified kitchens, batch traceability, tamper-evident sealing, and 50% breach penalty refunds.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F8FAFC",
+  "theme_color": "#EA580C",
+  "icons": [
+    {
+      "src": "./assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

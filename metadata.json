@@ -1,0 +1,6 @@
+{
+  "name": "Progy",
+  "description": "A 3-sided food delivery, daily-meal subscription, and quality-accountability platform with contract-verified kitchens, batch traceability, tamper-evident sealing, and fair 50% breach penalty refunds.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
