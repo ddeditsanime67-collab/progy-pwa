@@ -76,6 +76,18 @@ secrets {
   propertiesFileName = ".env"
   defaultPropertiesFileName = ".env.example"
   ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
+  ignoreList.add("OTP_SECRET")
+  ignoreList.add("EMAIL_OTP_PROVIDER_API_KEY")
+  ignoreList.add("EMAIL_OTP_FROM")
+  ignoreList.add("SMS_WEBHOOK_URL")
+  ignoreList.add("ALERT_WEBHOOK_URL")
+  ignoreList.add("ALLOWED_ORIGIN")
+  ignoreList.add("STORAGE_UPLOAD_ENDPOINT")
+  ignoreList.add("PAYMENT_GATEWAY_KEY_ID")
+  ignoreList.add("PAYMENT_GATEWAY_WEBHOOK_SECRET")
+  ignoreList.add("OWNER_EMAIL")
+  ignoreList.add("OWNER_PASSWORD")
+  ignoreList.add("OWNER_PASSWORD_HASH")
 }
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
@@ -107,7 +119,7 @@ dependencies {
   implementation(libs.androidx.room.runtime)
   // implementation(libs.coil.compose)
   implementation(libs.converter.moshi)
-  implementation(libs.firebase.ai)
+  // implementation(libs.firebase.ai) // Removed: AI features disabled
   implementation(libs.firebase.firestore)
 
   implementation(libs.firebase.auth)

@@ -2,14 +2,17 @@
   'use strict';
 
   const STORAGE_KEY = 'progy_pwa_state_v1';
+  const AUTH_SESSION_KEY = 'progy_auth_session_v1';
+  const ALLOWED_UPLOAD_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'];
+  const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB
   const APK_FILE = './progy-android.apk';
   const APK_FILENAME = 'Progy.apk';
-  const APK_SIZE_LABEL = '35 MB';
-  const APK_SHA256 = '0cb3341ae8bb456fd27986c2829d494a1255d8d8ea42373227a4cac80774bbdb';
+  const APK_SIZE_LABEL = '40 MB';
+  const APK_SHA256 = '424d608f1eac6067295a3c6c463ca11df7f36bda0e82fe77f2da51029740e09b';
   const DELIVERY_FEE = 29;
   const FREE_DELIVERY_THRESHOLD = 499;
   const GST_RATE = 0.05;
-  const OWNER_EMAIL = 'ddeditsanime67@gmail.com';
+  const SUPPORT_EMAIL = 'support@progy.in';
   const REFUND_RULE =
     'Physical returns and taste complaints are disabled. Refunds apply strictly to verifiable errors (Spilled Food, Missing Items, or Damaged Packaging) with mandatory photo proof and manual admin approval for a partial refund.';
 
@@ -330,9 +333,8 @@
     ];
     const fmtAddr = (a) => [a.street, a.landmark, a.area].filter(Boolean).join(', ') + ' - ' + a.pinCode;
     return {
-      customerProfile: { name: 'Ananya Das (Demo)', brandName: '', email: 'ananya@progy.demo', phone: '90000-12345', isGuest: false },
-      ownerProfile: { name: 'Progy Owner', brandName: 'Progy Odisha HQ', email: OWNER_EMAIL, phone: '98000-99999' },
-      demoPasswordHash: '',
+      customerProfile: { name: '', brandName: '', email: '', phone: '', isGuest: false },
+      ownerProfile: { name: 'Progy Admin', brandName: 'Progy Odisha HQ', email: '', phone: '' },
       activeKitchenId: 'kit_royal',
       activePartnerId: 'dp_aarav',
       addresses,
@@ -349,7 +351,7 @@
         freeDeliveryThreshold: 499,
         gstPercent: 5,
         onDemandMaxKm: 3.5,
-        supportEmail: OWNER_EMAIL,
+        supportEmail: SUPPORT_EMAIL,
         supportPhone: '+91-674-555-0192',
         refundPolicyText: REFUND_RULE,
       },
@@ -445,7 +447,7 @@
           id: 'ORD-8401', branchId: 'br_bbsr_central', kitchenId: 'kit_royal', kitchenName: 'Royal Handi Biryani',
           items: [{ name: 'Nizami Chicken Dum Biryani', qty: 1, price: 280, opt: 'Regular Handi', isVeg: false }, { name: 'Smoky Dal Makhani & Garlic Naan', qty: 1, price: 210, opt: '2 Garlic Naan', isVeg: true }],
           subtotal: 490, packagingFee: 10, deliveryFee: 29, discount: 0, gst: 25, total: 554, orderType: 'INSTANT', scheduledSlot: '', fulfillmentMode: 'DELIVERY',
-          customerName: 'Ananya Das (Demo)', customerPhone: '90000-12345 (Demo)', maskedPhone: '+91-80-6192-4801', paymentMethod: 'PhonePe UPI',
+          customerName: 'Guest Customer', customerPhone: '', maskedPhone: '+91-80-6192-4801', paymentMethod: 'PhonePe UPI',
           pickupAddress: 'Unit 7, Spice Plaza, Bapuji Nagar, 751009', dropOffAddress: fmtAddr(addresses[0]),
           status: 'PREPARING', sealVerified: false, tamperSealCode: 'NV-4829', deliveryPartnerId: null, deliveryPartnerName: null, etaMinutes: 24,
           handoffPhoto: null, chatLog: [{ sender: 'Kitchen', text: 'Fresh batch started, tamper seal NV-4829 queued.', time: '12:15 PM' }],
@@ -456,7 +458,7 @@
           id: 'ORD-8392', branchId: 'br_bbsr_central', kitchenId: 'kit_ghar', kitchenName: 'Ghar Ka Tiffin',
           items: [{ name: 'Everyday Home Veg Thali', qty: 2, price: 150, opt: '4 Phulkas', isVeg: true }],
           subtotal: 300, packagingFee: 10, deliveryFee: 29, discount: 0, gst: 15, total: 354, orderType: 'DAILY_MEAL', scheduledSlot: '12:30 PM – 1:15 PM', fulfillmentMode: 'DELIVERY',
-          customerName: 'Ananya Das (Demo)', customerPhone: '90000-12345 (Demo)', maskedPhone: '+91-80-6192-3712', paymentMethod: 'Google Pay UPI',
+          customerName: 'Guest Customer', customerPhone: '', maskedPhone: '+91-80-6192-3712', paymentMethod: 'Google Pay UPI',
           pickupAddress: 'House 22, Lane 3, Saheed Nagar, 751007', dropOffAddress: fmtAddr(addresses[1]),
           status: 'DELIVERED', sealVerified: true, tamperSealCode: 'NV-3712', deliveryPartnerId: 'dp_aarav', deliveryPartnerName: 'Aarav Verma', etaMinutes: 0,
           handoffPhoto: null, chatLog: [],
@@ -482,14 +484,98 @@
     }
   }
 
+  function loadAuthSession() {
+    try {
+      const raw = sessionStorage.getItem(AUTH_SESSION_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function saveAuthSession(session) {
+    try {
+      if (session) sessionStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(session));
+      else sessionStorage.removeItem(AUTH_SESSION_KEY);
+    } catch {}
+  }
+
+  function isVerifiedOwner() {
+    return Boolean(ui.ownerToken && ui.authSession?.role === 'OWNER');
+  }
+
+  function clearAuthSessionOnly() {
+    saveAuthSession(null);
+    ui.ownerToken = null;
+    ui.authSession = null;
+    ui.auth = createFreshAuthState();
+    ui.role = 'CUSTOMER';
+    ui.showLoginGate = true;
+  }
+
+  function createFreshAuthState() {
+    return {
+      mode: 'LOGIN', // LOGIN | SIGNUP | FORGOT
+      step: 1, // 1 = credentials/details, 2 = email OTP verification
+      role: 'CUSTOMER', // CUSTOMER | KITCHEN | DELIVERY
+      showPassword: false,
+      showConfirmPassword: false,
+      _pendingPassword: '', // Strictly in-memory only for the active OTP step; never stored.
+      email: '',
+      fullName: '',
+      businessName: '',
+      ownerName: '',
+      contactEmail: '',
+      phone: '',
+      fssaiNumber: '',
+      vehicleType: 'Bike',
+      vehicleNumber: '',
+      otpInput: '',
+      otpToken: '',
+      otpSending: false,
+      otpVerifying: false,
+      otpSent: false,
+      otpVerified: false,
+      otpResendSec: 0,
+      submitting: false,
+      fssaiDoc: null, // { name, type, size, previewUrl }
+      idDoc: null,
+      errors: {},
+      notice: null, // { kind: 'info'|'success'|'error', text }
+    };
+  }
+
+  let otpTimerHandle = null;
+  let pwResetTimerHandle = null;
+  function startOtpCooldown(seconds = 60) {
+    if (otpTimerHandle) clearInterval(otpTimerHandle);
+    ui.auth.otpResendSec = seconds;
+    otpTimerHandle = setInterval(() => {
+      ui.auth.otpResendSec = Math.max(0, (ui.auth.otpResendSec || 0) - 1);
+      const btn = document.getElementById('auth-send-otp-btn');
+      if (btn) {
+        btn.disabled = ui.auth.otpSending || ui.auth.otpResendSec > 0;
+        btn.textContent = ui.auth.otpResendSec > 0
+          ? `Resend OTP (${ui.auth.otpResendSec}s)`
+          : (ui.auth.otpSent ? 'Resend 6-digit OTP' : 'Send 6-digit OTP');
+      }
+      if (ui.auth.otpResendSec <= 0) {
+        clearInterval(otpTimerHandle);
+        otpTimerHandle = null;
+      }
+    }, 1000);
+  }
+
   let data = loadState();
   const initSettings = S.get();
+  const restoredSession = loadAuthSession();
+  const safeRestored = restoredSession?.role === 'OWNER' ? null : restoredSession;
   const ui = {
-    role: 'OWNER',
-    showLoginGate: true,
-    selectedDemoId: 'OWNER',
-    selectedDemoKitchenId: data.kitchens[0]?.id || '',
-    selectedDemoPartnerId: data.deliveryPartners[0]?.id || '',
+    role: safeRestored?.role || 'CUSTOMER',
+    ownerToken: null, // Strictly in-memory only; never stored in localStorage or sessionStorage.
+    authSession: safeRestored,
+    showLoginGate: !safeRestored,
+    auth: createFreshAuthState(),
     customerTab: 'BROWSE',
     kitchenTab: 'ACTIVE_ORDERS',
     deliveryTab: 'PICKUPS',
@@ -516,40 +602,129 @@
     deferredPrompt: null,
     contractLang: initSettings.language || 'en',
     hubContractType: 'kitchen',
-    aiOpen: false,
-    aiLoading: false,
-    aiError: null,
-    aiLastPrompt: null,
-    aiMessages: [
-      { role: 'bot', text: 'Hi! Ask me for meal picks under your budget, allergy-safe dishes, or cart pairings (sides, dips, drinks & spice swaps).' },
-    ],
     selectedServingSize: 'Solo',
     comboSideId: SIDES_ADDONS[0].id,
     comboDrinkId: SIDES_ADDONS[4].id,
     ratingTagsSelected: ['Great Taste', 'Intact Packaging'],
     handoffPendingPhoto: null,
+    kitchenFssaiPhoto: null,
+    deliveryIdPhoto: null,
+    prevTab: null,
+    pwResetOpen: false,
+    pwResetEmail: '',
+    pwResetOtpToken: '',
+    pwResetOtpSent: false,
+    pwResetOtpSending: false,
+    pwResetResendSec: 0,
+    pwResetNotice: null,
+    pwChangeNotice: null,
+    showPwCur: false,
+    showPwNew: false,
+    showPwConf: false,
+    showSettingsLangs: false,
+    groupSplitCount: 2,
+    kdsMode: false,
+    isOnline: typeof navigator !== 'undefined' ? navigator.onLine !== false : true,
     editKitchenId: null,
     editMenuTarget: null,
     editBranchId: null,
   };
 
-  async function hashDemoPassword(str) {
-    try {
-      if (window.crypto?.subtle && TextEncoder) {
-        const buf = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
-        return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
-      }
-    } catch {}
-    let h = 2166136261;
-    for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619);
-    return 'local-' + (h >>> 0).toString(16);
+  function evaluatePasswordStrength(pw) {
+    const val = String(pw || '');
+    const checks = {
+      length: val.length >= 8,
+      upper: /[A-Z]/.test(val),
+      lower: /[a-z]/.test(val),
+      digit: /\d/.test(val),
+      special: /[^A-Za-z0-9]/.test(val),
+    };
+    const score = Object.values(checks).filter(Boolean).length;
+    const label = score <= 1 ? 'Weak' : score <= 3 ? 'Fair' : score === 4 ? 'Good' : 'Strong';
+    const color = score <= 1 ? '#DC2626' : score <= 3 ? '#F59E0B' : '#10B981';
+    return { checks, score, pct: (score / 5) * 100, label, color, valid: score >= 4 && checks.length };
   }
+
+  function validateUploadFile(file) {
+    if (!file) return 'Please select a file.';
+    if (!ALLOWED_UPLOAD_TYPES.includes(file.type)) return 'Allowed formats: PNG, JPG, WEBP, or PDF.';
+    if (file.size > MAX_UPLOAD_BYTES) return 'File must be 5 MB or smaller.';
+    return null;
+  }
+
+  /**
+   * Backend Auth Service Hooks
+   * TODO: Connect these methods to your production auth API / Firebase Auth / object storage.
+   * Never hardcode OTPs, passwords, or API keys in client code.
+   */
+  const AuthService = {
+    async sendEmailOtp(email) {
+      const resp = await fetch('/api/otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'send-email', email }),
+      });
+      const json = await resp.json().catch(() => ({}));
+      if (!resp.ok || !json.ok) {
+        const msg = json.error || 'Could not send OTP right now. Check server email OTP configuration.';
+        throw new Error(msg);
+      }
+      return json;
+    },
+    async verifyEmailOtp(email, otp, token) {
+      const resp = await fetch('/api/otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'verify-email', email, otp, token }),
+      });
+      const json = await resp.json().catch(() => ({}));
+      if (!resp.ok || !json.ok || !json.verified) {
+        throw new Error(json.error || 'Invalid or expired 6-digit OTP.');
+      }
+      return json;
+    },
+    async tryOwnerLogin(email, password) {
+      // Checks private server-side owner credentials only (never hardcoded in client or repo).
+      try {
+        const resp = await fetch('/api/owner-auth', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'login', email, password }),
+        });
+        if (!resp.ok) return { matched: false, rateLimited: resp.status === 429 };
+        const json = await resp.json().catch(() => ({}));
+        if (json.ok && json.role === 'OWNER' && json.token) {
+          return { matched: true, data: json };
+        }
+        return { matched: false };
+      } catch {
+        return { matched: false };
+      }
+    },
+    async submitAuth(endpoint, payload) {
+      // TODO: Implement server-side handlers (bcrypt/scrypt hashing + signed HttpOnly cookie / Bearer token):
+      //   - POST /api/auth/login
+      //   - POST /api/auth/register (creates account with verificationStatus: 'Pending Verification' for Kitchen/Delivery)
+      //   - POST /api/auth/reset-password
+      //   - STORAGE_UPLOAD_ENDPOINT for multipart FSSAI & ID document uploads
+      const resp = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (!resp.ok) {
+        const errBody = await resp.json().catch(() => ({}));
+        throw new Error(errBody.error || `Auth endpoint ${endpoint} is not connected yet. Configure backend auth routes before going live.`);
+      }
+      return resp.json();
+    },
+  };
 
   function ensureOwnerProfile() {
     if (!data.ownerProfile) {
-      data.ownerProfile = { name: 'Progy Owner', brandName: 'Progy Odisha HQ', email: OWNER_EMAIL, phone: '98000-99999' };
+      data.ownerProfile = { name: 'Progy Admin', brandName: 'Progy Odisha HQ', email: '', phone: '' };
     }
-    if (!data.customerProfile.email) data.customerProfile.email = 'ananya@progy.demo';
+    if (typeof data.customerProfile.email !== 'string') data.customerProfile.email = '';
     if (typeof data.customerProfile.brandName !== 'string') data.customerProfile.brandName = '';
     if (!Array.isArray(data.branches) || !data.branches.length) {
       data.branches = createInitialState().branches;
@@ -573,9 +748,112 @@
   }
   ensureOwnerProfile();
 
+  const LAST_ORDER_CACHE_KEY = 'progy_last_order_cache_v1';
   const save = () => {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); } catch {}
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      if (data.orders?.[0]) localStorage.setItem(LAST_ORDER_CACHE_KEY, JSON.stringify(data.orders[0]));
+    } catch {}
   };
+
+  function reportAlert(type, message, orderId) {
+    console.warn('[PROGY_CLIENT_ALERT]', type, message, orderId || '');
+    if (!navigator.onLine) return;
+    fetch('/api/alerts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type, message, orderId, role: ui.role }),
+    }).catch(() => {});
+  }
+
+  function orderOtpCode(order) {
+    if (order?.deliveryOtp && /^\d{4}$/.test(String(order.deliveryOtp))) return String(order.deliveryOtp);
+    let h = 2166136261;
+    const s = String(order?.id || 'PROGY');
+    for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+    return String(1000 + ((h >>> 0) % 9000));
+  }
+
+  function fuzzyTokenMatch(haystack, token) {
+    if (!token) return true;
+    const text = String(haystack || '').toLowerCase();
+    if (text.includes(token)) return true;
+    if (token.length < 3) return false;
+    // Typo-tolerant 1-edit sliding window check over words
+    const words = text.split(/[^a-z0-9]+/).filter(Boolean);
+    for (const w of words) {
+      if (Math.abs(w.length - token.length) > 1) continue;
+      if (w.startsWith(token.slice(0, 2))) {
+        let edits = 0, i = 0, j = 0;
+        while (i < w.length && j < token.length) {
+          if (w[i] === token[j]) { i++; j++; continue; }
+          edits++;
+          if (edits > 1) break;
+          if (w.length > token.length) i++;
+          else if (token.length > w.length) j++;
+          else { i++; j++; }
+        }
+        edits += (w.length - i) + (token.length - j);
+        if (edits <= 1) return true;
+      }
+    }
+    return false;
+  }
+
+  function matchesSearch(kitchen, query) {
+    if (!query) return true;
+    const tokens = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
+    const bag = [
+      kitchen.name,
+      kitchen.specialty,
+      ...(kitchen.tags || []),
+      ...(kitchen.menuItems || []).flatMap((m) => [m.name, m.desc, m.category, ...(m.options || []), m.batchTrace?.sourcedFrom || '']),
+    ].join(' ');
+    return tokens.every((tk) => fuzzyTokenMatch(bag, tk));
+  }
+
+  function getRuleBasedPairings(cartItems) {
+    const names = cartItems.map((c) => c.name.toLowerCase()).join(' ');
+    const ids = new Set(cartItems.map((c) => c.id));
+    const picks = [];
+    if (names.includes('biryani') || names.includes('pulao')) picks.push('side_raita', 'side_chaas', 'side_mint');
+    else if (names.includes('thali') || names.includes('dal') || names.includes('rajma')) picks.push('side_salad', 'side_chaas', 'side_papad');
+    else picks.push('side_mint', 'side_salad', 'side_chaas');
+    const suggested = picks
+      .map((id) => SIDES_ADDONS.find((sd) => sd.id === id))
+      .filter((sd) => sd && !ids.has(sd.id))
+      .slice(0, 2);
+    if (!suggested.length) return SIDES_ADDONS.filter((sd) => !ids.has(sd.id)).slice(0, 2);
+    return suggested;
+  }
+
+  function buildGroupCartLink() {
+    try {
+      const payload = btoa(unescape(encodeURIComponent(JSON.stringify(ui.cart.map((c) => ({
+        id: c.id, kitchenId: c.kitchenId, kitchenName: c.kitchenName, name: c.name, price: c.price, qty: c.qty, opt: c.opt, isVeg: c.isVeg,
+      }))))));
+      const base = window.location.href.split('?')[0].split('#')[0];
+      return `${base}?groupCart=${encodeURIComponent(payload)}`;
+    } catch {
+      return window.location.href;
+    }
+  }
+
+  function importGroupCartFromUrl() {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const raw = params.get('groupCart');
+      if (!raw) return;
+      const items = JSON.parse(decodeURIComponent(escape(atob(raw))));
+      if (Array.isArray(items) && items.length) {
+        ui.cart = items.filter((it) => it && it.name && Number(it.price) > 0 && Number(it.qty) > 0);
+        ui.role = 'CUSTOMER';
+        ui.customerTab = 'BROWSE';
+        ui.showLoginGate = false;
+        showToast(`Loaded shared group cart (${ui.cart.length} items)!`, 'success');
+      }
+    } catch {}
+  }
 
   const pushNotif = (roleTarget, title, message, type) => {
     data.notifications.unshift({
@@ -584,7 +862,7 @@
     });
     const st = S.get();
     if (st.orderAlerts) {
-      S.playBeep(type === 'PENALTY' ? 'error' : 'success');
+      S.playBeep(type === 'PENALTY' ? 'error' : roleTarget === 'KITCHEN' ? 'kds' : 'success');
       if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
         try { new Notification(title, { body: message, icon: './assets/icon-192.png' }); } catch {}
       }
@@ -601,6 +879,10 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => { root.innerHTML = ''; }, 3000);
   }
+
+  window.addEventListener('online', () => { ui.isOnline = true; showToast('Back online!', 'success'); render(); });
+  window.addEventListener('offline', () => { ui.isOnline = false; showToast('Offline mode — showing cached menu & orders', 'info'); render(); });
+  importGroupCartFromUrl();
 
   const L = () => S.getLabels(ui.contractLang);
   const cfg = () => data.appConfig;
@@ -696,7 +978,7 @@
         <div style="font-size:32px;">🛍️</div>
         <strong>Your cart is empty</strong>
         <span class="muted">Select a kitchen, favorite a dish, or add sides &amp; combos to order.</span>
-        <button class="pill-btn soft" style="align-self:center;" data-act="open-ai">✨ Ask Gemini AI for Picks</button>
+        <button class="pill-btn soft" style="align-self:center;" data-act="set-filter" data-filter="Favorites">❤️ View Favorites</button>
       </div>`;
     }
     const addr = selectedAddress();
@@ -744,7 +1026,38 @@
           </div>
         `).join('')}
 
-        <button class="pill-btn soft" data-act="ai-pair-cart">✨ AI Pair Sides, Dips &amp; Drinks for Cart</button>
+        ${(() => {
+          const pairings = getRuleBasedPairings(ui.cart);
+          if (!pairings.length) return '';
+          return `
+            <div class="pairing-strip">
+              <div class="row-between"><strong class="small">🥗 Suggested Sides &amp; Spice Tweaks</strong><span class="chip-badge badge-emerald-soft">Quick Pair</span></div>
+              <div class="row" style="flex-wrap:wrap;gap:6px;">
+                ${pairings.map((p) => `<button type="button" class="pill-btn" data-act="add-side" data-side="${esc(p.id)}">+ ${esc(p.name)} (₹${p.price})</button>`).join('')}
+              </div>
+              <div class="small muted">Tip: Switch any dish option to <em>Mild Spice</em> or <em>No Onion/Garlic</em> inside its menu.</div>
+            </div>
+          `;
+        })()}
+
+        <div class="group-cart-box">
+          <div class="row-between">
+            <strong class="small">👥 Group / Shared Cart &amp; Bill Split</strong>
+            <button type="button" class="pill-btn soft" data-act="share-group-cart">🔗 Copy Share Link</button>
+          </div>
+          <div class="row-between small">
+            <span>Split equally among:</span>
+            <div class="row">
+              <button type="button" class="pill-btn" data-act="split-delta" data-delta="-1" aria-label="Fewer people">−</button>
+              <strong>${ui.groupSplitCount}</strong>
+              <button type="button" class="pill-btn" data-act="split-delta" data-delta="1" aria-label="More people">+</button>
+            </div>
+          </div>
+          <div class="row-between small">
+            <span class="muted">Estimated share per person</span>
+            <strong style="color:var(--saffron-dark);">₹${Math.ceil(total / Math.max(1, ui.groupSplitCount))} / person</strong>
+          </div>
+        </div>
 
         <div class="stack" style="gap:6px;">
           <label class="field-label">Fulfillment &amp; Delivery Timing</label>
@@ -814,6 +1127,10 @@
     `;
   }
 
+  function activeTabForHeader() {
+    return ui.role === 'OWNER' ? ui.ownerTab : ui.role === 'CUSTOMER' ? ui.customerTab : ui.role === 'KITCHEN' ? ui.kitchenTab : ui.deliveryTab;
+  }
+
   function renderHeader() {
     ensureOwnerProfile();
     const st = S.get();
@@ -831,9 +1148,19 @@
     const marqueeItems = [
       'English', 'ଓଡ଼ିଆ (Odia)', 'हिन्दी (Hindi)', 'తెలుగు (Telugu)', 'বাংলা (Bengali)',
       'ସମ୍ବଲପୁରୀ (Sambalpuri)', 'اردو (Urdu)', 'ᱥᱟᱱᱛᱟᱲᱤ (Santali)',
-      `Owner: ${OWNER_EMAIL}`, 'PhonePe • GPay • Paytm • COD', '50% Quality Penalty Protection',
+      'PhonePe • GPay • Paytm • COD', '50% Quality Penalty Protection', 'Verified FSSAI Partner Kitchens',
     ];
     const marqueeHtml = marqueeItems.map((t) => `<span><span class="progy-marquee-dot">●</span>${esc(t)}</span>`).join('');
+    const lb = L();
+    const roleControlHtml = isVerifiedOwner()
+      ? `<div class="role-pills">
+          ${['OWNER', 'CUSTOMER', 'KITCHEN', 'DELIVERY'].map((r) => `
+            <button class="role-pill ${ui.role === r ? 'active' : ''}" data-act="set-role" data-role="${r}">
+              ${r === 'OWNER' ? '👑 ' + esc(lb.roleOwner) : r === 'CUSTOMER' ? esc(lb.roleCustomer) : r === 'KITCHEN' ? esc(lb.roleKitchen) : esc(lb.roleDelivery)}
+            </button>
+          `).join('')}
+        </div>`
+      : `<span class="chip-badge badge-saffron">${ui.role === 'KITCHEN' ? '🍳 ' + esc(lb.roleKitchen) : ui.role === 'DELIVERY' ? '🛵 ' + esc(lb.roleDelivery) : '🍽️ ' + esc(lb.roleCustomer)}</span>`;
     return `
       <header class="topbar">
         <div class="topbar-inner">
@@ -845,24 +1172,22 @@
                 <div class="brand-sub">${esc(who)}${st.multiBranchEnabled && br ? ` • ${esc(br.code)}` : ''}</div>
               </div>
             </div>
-            <div class="role-pills">
-              ${['OWNER', 'CUSTOMER', 'KITCHEN', 'DELIVERY'].map((r) => `
-                <button class="role-pill ${ui.role === r ? 'active' : ''}" data-act="set-role" data-role="${r}">
-                  ${r === 'OWNER' ? '👑 Owner' : r === 'CUSTOMER' ? 'Customer' : r === 'KITCHEN' ? 'Cloud Kitchen' : 'Delivery'}
-                </button>
-              `).join('')}
-            </div>
+            ${roleControlHtml}
             <div class="header-actions">
-              <button class="pill-btn soft btn-gear-icon" data-act="open-drawer" aria-label="Open Settings Drawer" title="Settings">⚙ ${esc(L().settings)}</button>
-              <button class="pill-btn" data-act="toggle-theme" title="Toggle Dark/Light Theme" aria-label="Toggle Theme">${st.theme === 'dark' ? '☀️' : '🌙'}</button>
-              <button class="pill-btn" data-act="open-login-gate">🌐 ${esc(activeLangMeta.short)}</button>
+              <button type="button" class="profile-icon-btn ${activeTabForHeader() === 'PROFILE_SETTINGS' ? 'active' : ''}" data-act="open-profile-settings" aria-label="${esc(lb.profileSettings)}" title="${esc(lb.profileSettings)}">
+                <span class="profile-avatar-circle">${esc((who || 'U').trim().charAt(0).toUpperCase())}</span>
+                <span class="profile-icon-label">${esc((who || 'Profile').split('•')[0].trim().split(' ')[0])}</span>
+              </button>
+              <button class="pill-btn soft btn-gear-icon" data-act="open-drawer" aria-label="${esc(lb.settings)}" title="${esc(lb.settings)}">⚙ ${esc(lb.settings)}</button>
+              <button class="pill-btn" data-act="toggle-theme" title="${esc(lb.darkTheme)}" aria-label="${esc(lb.darkTheme)}">${st.theme === 'dark' ? '☀️' : '🌙'}</button>
               <a class="pill-btn emerald" href="${APK_FILE}" download="${APK_FILENAME}">⬇ APK</a>
-              ${ui.role === 'CUSTOMER' ? `<button class="pill-btn" data-act="open-address">📍 ${addr ? esc(addr.label + ' • ' + addr.pinCode) : 'Address'}</button>` : ''}
+              ${ui.role === 'CUSTOMER' ? `<button class="pill-btn" data-act="open-address">📍 ${addr ? esc(addr.label + ' • ' + addr.pinCode) : 'PIN'}</button>` : ''}
               <button class="pill-btn" data-act="open-notifs" aria-label="Notifications">🔔 ${unread ? `<span class="badge-count">${unread}</span>` : ''}</button>
             </div>
           </div>
         </div>
       </header>
+      ${!ui.isOnline ? `<div class="offline-banner">📡 ${esc(lb.offlineNotice)}</div>` : ''}
       <div class="progy-marquee" aria-label="Supported Odisha languages and guarantees">
         <div class="progy-marquee-track">${marqueeHtml}${marqueeHtml}</div>
       </div>
@@ -871,13 +1196,13 @@
 
   function renderTabs() {
     const lb = L();
-    const tabs = ui.role === 'OWNER'
-      ? [['OVERVIEW', '👑 Overview'], ['BRANCHES', '🏢 Branches'], ['FSSAI', 'FSSAI Audit'], ['DISPUTES', 'Disputes (50%)'], ['SETTINGS', '⚙ ' + lb.settings], ['DOWNLOAD', '⬇ App']]
+    const tabs = ui.role === 'OWNER' && isVerifiedOwner()
+      ? [['OVERVIEW', '👑 ' + lb.overview], ['BRANCHES', '🏢 ' + lb.branches], ['FSSAI', '🛡 ' + lb.fssaiAudit], ['DISPUTES', lb.disputes], ['SETTINGS', '⚙ ' + lb.settings], ['DOWNLOAD', '⬇ APK']]
       : ui.role === 'CUSTOMER'
         ? [['BROWSE', lb.browse], ['DAILY_MEALS', lb.dailyMeals], ['TRACK_TRACE', lb.trackTrace], ['ORDERS', lb.orders], ['SETTINGS', '⚙ ' + lb.settings], ['DOWNLOAD', '⬇ ' + lb.downloadApp]]
         : ui.role === 'KITCHEN'
-          ? [['CONTRACT', 'Contract'], ['ACTIVE_ORDERS', 'Active Orders'], ['MENU_MGMT', 'Menu & Stock'], ['DAILY_MEALS', lb.dailyMeals], ['PAYOUT_LEDGER', 'Payout Ledger'], ['SETTINGS', '⚙ ' + lb.settings]]
-          : [['CONTRACT', 'Contract'], ['PICKUPS', 'Pickups'], ['ACTIVE_DELIVERY', 'Active Delivery'], ['RETURNS_EARNINGS', 'Returns & Earnings'], ['SETTINGS', '⚙ ' + lb.settings]];
+          ? [['CONTRACT', lb.contract], ['ACTIVE_ORDERS', lb.activeOrders], ['MENU_MGMT', lb.menuStock], ['DAILY_MEALS', lb.dailyMeals], ['PAYOUT_LEDGER', lb.payoutLedger], ['JOB', '💼 ' + lb.job], ['SETTINGS', '⚙ ' + lb.settings]]
+          : [['CONTRACT', lb.contract], ['PICKUPS', lb.pickups], ['ACTIVE_DELIVERY', lb.activeDelivery], ['RETURNS_EARNINGS', lb.earnings], ['JOB', '💼 ' + lb.job], ['SETTINGS', '⚙ ' + lb.settings]];
     const current = ui.role === 'OWNER' ? ui.ownerTab : ui.role === 'CUSTOMER' ? ui.customerTab : ui.role === 'KITCHEN' ? ui.kitchenTab : ui.deliveryTab;
     return `<div class="tabs-bar">${tabs.map(([k, lbl]) => `<button class="tab-btn ${current === k ? 'active' : ''}" data-act="set-tab" data-tab="${k}">${lbl}</button>`).join('')}</div>`;
   }
@@ -886,16 +1211,16 @@
     const lb = L();
     const current = ui.role === 'OWNER' ? ui.ownerTab : ui.role === 'CUSTOMER' ? ui.customerTab : ui.role === 'KITCHEN' ? ui.kitchenTab : ui.deliveryTab;
     const items = ui.role === 'CUSTOMER'
-      ? [['BROWSE', '🍽️', lb.browse], ['DAILY_MEALS', '🗓', 'Daily'], ['TRACK_TRACE', '📍', 'Track'], ['ORDERS', '📦', lb.orders]]
+      ? [['BROWSE', '🍽️', lb.browse], ['DAILY_MEALS', '🗓', lb.dailyMeals], ['TRACK_TRACE', '📍', lb.trackTrace], ['ORDERS', '📦', lb.orders]]
       : ui.role === 'KITCHEN'
-        ? [['ACTIVE_ORDERS', '🔥', 'Orders'], ['MENU_MGMT', '📋', 'Menu'], ['PAYOUT_LEDGER', '💰', 'Ledger'], ['CONTRACT', '📜', 'Contract']]
+        ? [['ACTIVE_ORDERS', '🔥', lb.activeOrders], ['MENU_MGMT', '📋', lb.menuStock], ['JOB', '💼', lb.job], ['CONTRACT', '📜', lb.contract]]
         : ui.role === 'DELIVERY'
-          ? [['PICKUPS', '🛵', 'Pickups'], ['ACTIVE_DELIVERY', '📍', 'Active'], ['RETURNS_EARNINGS', '💰', 'Earn'], ['CONTRACT', '📜', 'Contract']]
-          : [['OVERVIEW', '👑', 'Home'], ['BRANCHES', '🏢', 'Branch'], ['FSSAI', '🛡', 'FSSAI'], ['DISPUTES', '⚖️', 'Dispute']];
+          ? [['PICKUPS', '🛵', lb.pickups], ['ACTIVE_DELIVERY', '📍', lb.activeDelivery], ['JOB', '💼', lb.job], ['RETURNS_EARNINGS', '💰', lb.earnings]]
+          : [['OVERVIEW', '👑', lb.overview], ['BRANCHES', '🏢', lb.branches], ['FSSAI', '🛡', 'FSSAI'], ['DISPUTES', '⚖️', lb.disputes]];
     return `
       <nav class="mobile-bottom-nav" aria-label="Primary mobile navigation">
         ${items.map(([tab, ico, lbl]) => `<button type="button" class="mobile-nav-btn ${current === tab ? 'active' : ''}" data-act="set-tab" data-tab="${tab}"><span class="ico">${ico}</span><span>${esc(lbl)}</span></button>`).join('')}
-        <button type="button" class="mobile-nav-btn ${ui.drawerOpen ? 'active' : ''}" data-act="open-drawer" aria-label="Open Settings Drawer"><span class="ico">⚙</span><span>${esc(lb.settings)}</span></button>
+        <button type="button" class="mobile-nav-btn ${ui.drawerOpen ? 'active' : ''}" data-act="open-drawer" aria-label="${esc(lb.settings)}"><span class="ico">⚙</span><span>${esc(lb.settings)}</span></button>
       </nav>
     `;
   }
@@ -906,13 +1231,13 @@
     const activeBrId = st.multiBranchEnabled ? st.activeBranchId : null;
     const list = data.kitchens.filter((k) => {
       const mBranch = !activeBrId || k.branchId === activeBrId || !k.branchId;
-      const mQ = !q || k.name.toLowerCase().includes(q) || k.specialty.toLowerCase().includes(q) || k.menuItems.some((m) => m.name.toLowerCase().includes(q));
+      const mQ = matchesSearch(k, q);
       const mF = ui.filter === 'All' || ui.filter === 'Fresh Vegetables'
         || (ui.filter === 'Favorites' && k.menuItems.some((m) => isFav(m.id)))
         || (ui.filter === 'Veg' && k.menuItems.some((m) => m.isVeg))
         || (ui.filter === 'Non-Veg' && k.menuItems.some((m) => !m.isVeg))
         || (ui.filter === 'Vegan' && k.menuItems.some((m) => m.isVegan))
-        || (ui.filter === 'Jain / No Onion-Garlic' && k.menuItems.some((m) => m.isJain))
+        || ((ui.filter === 'Jain / No Onion-Garlic' || ui.filter === 'No Onion-Garlic') && k.menuItems.some((m) => m.isJain))
         || (ui.filter === 'Under 25 min' && (k.eta + (k.prepDelayMin || 0)) <= 25)
         || (ui.filter === 'Top Rated' && k.rating >= 4.7)
         || k.tags.includes(ui.filter) || k.specialty.toLowerCase().includes(ui.filter.toLowerCase());
@@ -921,7 +1246,7 @@
 
     const filteredSides = SIDES_ADDONS.filter((sd) => {
       if (ui.filter === 'Vegan') return sd.isVegan;
-      if (ui.filter === 'Jain / No Onion-Garlic') return sd.isJain;
+      if (ui.filter === 'Jain / No Onion-Garlic' || ui.filter === 'No Onion-Garlic') return sd.isJain;
       return true;
     });
 
@@ -1001,9 +1326,9 @@
                   <h1>Contract-Verified Kitchens. Full Meal Traceability. Fair Refunds.</h1>
                 </div>
               </div>
-              <p>Order via PhonePe, GPay, Paytm, Card or COD with live map tracking, combo deals &amp; AI pairings.</p>
+              <p>Order via PhonePe, GPay, Paytm, Card or COD with live map tracking, combos &amp; group cart bill-splitting.</p>
               <div class="row">
-                <button class="btn" data-act="open-ai">✨ ${esc(L().aiConcierge)}</button>
+                <button class="btn" data-act="set-filter" data-filter="Favorites">❤️ ${esc(L().favorites)}</button>
                 <a class="btn emerald" href="${APK_FILE}" download="${APK_FILENAME}">⬇ Android APK</a>
                 <button class="btn outline" style="color:#fff;border-color:rgba(255,255,255,0.65);" data-act="set-tab" data-tab="TRACK_TRACE">${esc(L().trackTrace)}</button>
               </div>
@@ -1105,7 +1430,9 @@
     if (!order) return `<div class="card">No orders yet. Browse kitchens to place an order!</div>`;
     const meta = statusMeta(order.status);
     const pct = Math.round((meta.idx / 5) * 100);
-    const steps = ['Order Placed', 'Accepted', 'Preparing', 'Ready for Pickup', 'Out for Delivery', 'Delivered'];
+    const lb = L();
+    const steps = [lb.statusPlaced, 'Accepted', lb.statusPreparing, lb.statusReady, lb.statusOut, lb.statusDelivered];
+    const otp = orderOtpCode(order);
     const riderX = 48 + Math.round((meta.idx / 5) * 264);
     const bt = order.batchTrace;
     const gmapsUrl = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(order.pickupAddress)}&destination=${encodeURIComponent(order.dropOffAddress)}`;
@@ -1161,6 +1488,14 @@
               <button class="pill-btn soft" data-act="open-masked-call" data-id="${esc(order.id)}">📞 Masked Call / Chat</button>
               <button class="pill-btn" data-act="reorder" data-id="${esc(order.id)}">↻ ${esc(L().reorder)}</button>
             </div>
+          </div>
+
+          <div class="callout amber row-between" style="flex-wrap:wrap;gap:10px;">
+            <div>
+              <strong class="small">🔐 4-Digit Delivery Verification OTP</strong>
+              <div class="small muted">Share this code with your rider only after inspecting the intact tamper seal.</div>
+            </div>
+            <span class="otp-badge">${esc(otp)}</span>
           </div>
 
           <div class="grid-3">
@@ -1236,23 +1571,44 @@
   function renderKitchenForm(existing) {
     return `
       <form class="card stack" id="kitchen-contract-form" data-existing="${existing ? esc(existing.id) : ''}">
-        <h3>Progy Cloud Kitchen Quality Assurance Contract</h3>
+        <h3>Partner Kitchen Onboarding, KYC / FSSAI &amp; Payout Bank Details</h3>
         ${existing ? '' : `
           <div class="grid-3">
             <div><label class="field-label">Kitchen Name *</label><input class="input" name="name" required /></div>
             <div><label class="field-label">Owner Name *</label><input class="input" name="owner" required /></div>
-            <div><label class="field-label">Sample Phone</label><input class="input" name="phone" value="98000-00001" /></div>
+            <div><label class="field-label">Phone</label><input class="input" name="phone" value="98000-00001" /></div>
           </div>
           <div><label class="field-label">Specialty</label><input class="input" name="specialty" value="North Indian • Daily Tiffin" /></div>
         `}
         <div class="grid-3">
-          <div><label class="field-label">FSSAI / Hygiene ID</label><input class="input" name="hygiene" value="${existing ? esc(existing.hygieneId) : 'FSSAI-OD-2026-'}" /></div>
-          <div style="grid-column:span 2;"><label class="field-label">Pickup Address</label><input class="input" name="address" value="${existing ? esc(existing.pickupAddress) : ''}" /></div>
+          <div><label class="field-label">FSSAI / Hygiene ID *</label><input class="input" name="hygiene" value="${existing ? esc(existing.hygieneId) : 'FSSAI-OD-2026-'}" required /></div>
+          <div><label class="field-label">${esc(L().uploadFssai)} *</label><input class="input" type="file" accept="image/png,image/jpeg,image/webp,application/pdf" id="kitchen-fssai-file" />
+            <div class="small" id="kitchen-fssai-status" style="margin-top:4px;color:${ui.kitchenFssaiPhoto || existing?.fssaiCertUrl ? 'var(--emerald)' : 'var(--crimson)'};">
+              ${ui.kitchenFssaiPhoto || existing?.fssaiCertUrl ? '✓ ' + esc(L().jobProofAttached) : '⚠ ' + esc(L().jobProofMissing)}
+            </div>
+            ${(ui.kitchenFssaiPhoto || existing?.fssaiCertUrl) && String(ui.kitchenFssaiPhoto || existing?.fssaiCertUrl).startsWith('data:image/')
+              ? `<img src="${ui.kitchenFssaiPhoto || existing.fssaiCertUrl}" class="thumb-preview" style="margin-top:6px;max-height:110px;" alt="FSSAI proof preview" />`
+              : ''}
+          </div>
+          <div><label class="field-label">Pickup Address</label><input class="input" name="address" value="${existing ? esc(existing.pickupAddress) : ''}" /></div>
+        </div>
+        <div class="callout slate stack" style="gap:8px;">
+          <strong class="small">🏦 Payout Bank &amp; Settlement Details</strong>
+          <div class="grid-3">
+            <div><label class="field-label">Account Holder Name</label><input class="input" name="bankHolder" value="${esc(existing?.bankDetails?.holder || existing?.ownerName || '')}" placeholder="Name as per bank" /></div>
+            <div><label class="field-label">Account Number</label><input class="input" name="bankAccount" value="${esc(existing?.bankDetails?.account || '')}" placeholder="e.g. 50100234567890" /></div>
+            <div><label class="field-label">IFSC Code / UPI ID</label><input class="input" name="bankIfsc" value="${esc(existing?.bankDetails?.ifsc || '')}" placeholder="SBIN0001234 / name@upi" /></div>
+          </div>
         </div>
         ${renderMultilingualContractBox('kitchen', 'crimson')}
+        <div class="callout amber small">
+          <strong>Bilingual Acceptance (English &amp; Odia):</strong><br/>
+          EN: I accept the 50% automated refund penalty for verified spoilage, spills, or missing items.<br/>
+          OR: ପ୍ରମାଣିତ ନଷ୍ଟ, ଛିଡ଼ିଯିବା ବା କମ୍ ଆଇଟମ୍ ପାଇଁ ମୁଁ ୫୦% ସ୍ୱୟଂଚାଳିତ ଜରିମାନା ସ୍ୱୀକାର କରୁଛି।
+        </div>
         <label class="row" style="cursor:pointer;"><input type="checkbox" name="agreed" required /> <span class="small lang-${esc(ui.contractLang)}" dir="${ui.contractLang === 'ur' ? 'rtl' : 'ltr'}">${esc((MULTILINGUAL_CONTRACTS.kitchen[ui.contractLang] || MULTILINGUAL_CONTRACTS.kitchen.en).agree)}</span></label>
         <div><label class="field-label lang-${esc(ui.contractLang)}">${esc((MULTILINGUAL_CONTRACTS.kitchen[ui.contractLang] || MULTILINGUAL_CONTRACTS.kitchen.en).sig)}</label><input class="input" name="signature" placeholder="Type full name to sign" required /></div>
-        <button class="btn emerald full" type="submit">Sign Contract & Activate Kitchen</button>
+        <button class="btn emerald full" type="submit">Sign Contract &amp; Activate Kitchen</button>
       </form>
     `;
   }
@@ -1265,7 +1621,10 @@
     const penalties = kDisputes.reduce((s, d) => s + d.penaltyAmount, 0);
     const net = Math.max(0, gross - penalties);
 
-    const switcher = `
+    const pendingBanner = ui.authSession?.verificationStatus === 'Pending Verification' && ui.role === 'KITCHEN'
+      ? `<div class="pending-banner"><div><strong>⏳ Account Status: Pending Verification</strong><div class="small">Your FSSAI license &amp; business profile are awaiting admin approval before going live to customers.</div></div><span class="chip-badge badge-amber">Pending Verification</span></div>`
+      : '';
+    const switcher = `${pendingBanner}
       <div class="card stack">
         <div class="row-between">
           <div><h2>${esc(k.name)}</h2><div class="muted">${esc(k.hygieneId)} • ${esc(k.ownerName)} • ETA ${k.eta + (k.busyMode ? (k.prepDelayMin || 15) : 0)}m</div></div>
@@ -1280,10 +1639,11 @@
             <span class="switch"><input type="checkbox" data-act="toggle-busy-mode" data-id="${esc(k.id)}" ${k.busyMode ? 'checked' : ''} /><span class="switch-slider"></span></span>
           </label>
         </div>
+        ${isVerifiedOwner() ? `
         <div class="chips-scroll">
           ${data.kitchens.map((it) => `<button class="filter-chip ${it.id === k.id && !ui.newKitchenMode ? 'active' : ''}" data-act="select-kitchen" data-id="${esc(it.id)}">${esc(it.name)}${it.contractSigned ? '' : ' (Unsigned)'}</button>`).join('')}
           <button class="filter-chip ${ui.newKitchenMode ? 'active' : ''}" data-act="toggle-new-kitchen">+ New Kitchen Onboarding</button>
-        </div>
+        </div>` : ''}
       </div>
     `;
 
@@ -1333,24 +1693,79 @@
       </div>`;
     }
     if (ui.kitchenTab === 'PAYOUT_LEDGER') {
+      const commission = Math.round(gross * 0.12);
+      const netAfterComm = Math.max(0, gross - commission - penalties);
       return `<div class="stack">${switcher}
         <div class="grid-3">
           <div class="card"><div class="metric-lbl">Gross Sales</div><div class="metric-val">₹${gross}</div></div>
+          <div class="card"><div class="metric-lbl">Platform Commission (12%)</div><div class="metric-val" style="color:var(--saffron-dark);">-₹${commission}</div></div>
           <div class="card"><div class="metric-lbl">50% Quality Penalties</div><div class="metric-val" style="color:var(--crimson);">-₹${penalties}</div></div>
-          <div class="card"><div class="metric-lbl">Net Payout</div><div class="metric-val" style="color:var(--emerald);">₹${net}</div></div>
+        </div>
+        <div class="card row-between" style="border-color:var(--emerald);">
+          <div>
+            <div class="metric-lbl">Net Daily Payout</div>
+            <div class="metric-val" style="color:var(--emerald);">₹${netAfterComm}</div>
+          </div>
+          <div class="small muted" style="text-align:right;">
+            <strong>Settlement Account:</strong><br/>
+            ${esc(k.bankDetails?.holder || k.ownerName)}<br/>
+            ${esc(k.bankDetails?.account || 'Add bank details in Contract tab')} ${k.bankDetails?.ifsc ? `(${esc(k.bankDetails.ifsc)})` : ''}
+          </div>
         </div>
         <div class="card table-wrap">
-          <h3>Order Breakdown</h3>
-          <table><thead><tr><th>Order</th><th>Status</th><th>Seal</th><th>Amount</th><th>Penalty</th></tr></thead><tbody>
+          <h3>Daily Order Payout Breakdown</h3>
+          <table><thead><tr><th>Order</th><th>Status</th><th>Seal</th><th>Amount</th><th>Commission</th><th>Penalty</th></tr></thead><tbody>
             ${kOrders.map((o) => {
               const b = kDisputes.find((d) => d.orderId === o.id);
-              return `<tr><td class="mono">${esc(o.id)}</td><td>${esc(o.status)}</td><td class="mono">${esc(o.tamperSealCode)}</td><td>₹${o.total}</td><td style="color:${b ? 'var(--crimson)' : 'var(--emerald)'};">${b ? `-₹${b.penaltyAmount} (50%)` : 'Clean'}</td></tr>`;
-            }).join('') || '<tr><td colspan="5" class="muted">No orders yet.</td></tr>'}
+              const comm = Math.round(o.total * 0.12);
+              return `<tr><td class="mono">${esc(o.id)}</td><td>${esc(o.status)}</td><td class="mono">${esc(o.tamperSealCode)}</td><td>₹${o.total}</td><td>-₹${comm}</td><td style="color:${b ? 'var(--crimson)' : 'var(--emerald)'};">${b ? `-₹${b.penaltyAmount} (50%)` : 'Clean'}</td></tr>`;
+            }).join('') || '<tr><td colspan="6" class="muted">No orders yet.</td></tr>'}
           </tbody></table>
         </div>
       </div>`;
     }
-    return `<div class="stack">${switcher}
+    const kdsToolbar = `
+      <div class="card row-between" style="flex-wrap:wrap;gap:8px;padding:10px 14px;">
+        <div class="row">
+          <button type="button" class="btn ${ui.kdsMode ? 'emerald' : 'outline'}" data-act="toggle-kds">${ui.kdsMode ? '🖥 KDS Large-Text ON' : '🖥 Open Kitchen Display (KDS)'}</button>
+          <button type="button" class="pill-btn soft" data-act="kds-chime">🔔 Test Audio Alert</button>
+        </div>
+        <span class="small muted">${kOrders.filter((o) => o.status !== 'DELIVERED').length} active tickets</span>
+      </div>
+    `;
+    if (ui.kdsMode) {
+      const kdsOrders = kOrders.filter((o) => o.status !== 'DELIVERED');
+      return `<div class="stack">${switcher}${kdsToolbar}
+        <div class="kds-board">
+          <div class="row-between">
+            <h2 style="color:#fff;margin:0;">🍳 ${esc(L().kdsTitle)}</h2>
+            <span class="chip-badge badge-amber">AUDIO ALERTS ACTIVE</span>
+          </div>
+          <div class="kds-grid">
+            ${kdsOrders.length ? kdsOrders.map((o) => {
+              const cls = o.status === 'PLACED' ? 'urgent' : o.status === 'READY_FOR_PICKUP' ? 'ready' : '';
+              return `
+                <div class="kds-ticket ${cls}">
+                  <div class="row-between">
+                    <span class="kds-ticket-title">${esc(o.id)}</span>
+                    <span class="chip-badge ${o.status === 'READY_FOR_PICKUP' ? 'badge-emerald' : 'badge-amber'}">${esc(o.status.replace(/_/g, ' '))}</span>
+                  </div>
+                  <div class="stack" style="gap:4px;">
+                    ${o.items.map((i) => `<div class="kds-item-line">${i.qty}× ${esc(i.name)}</div>`).join('')}
+                  </div>
+                  <div class="small" style="opacity:0.8;">Seal: <strong class="mono">${esc(o.tamperSealCode)}</strong> • ${esc(o.scheduledSlot || o.fulfillmentMode || 'INSTANT')}</div>
+                  ${o.status === 'PLACED' ? `<button class="btn kds-big-btn" data-act="k-advance" data-id="${esc(o.id)}" data-next="ACCEPTED">ACCEPT ORDER</button>` : ''}
+                  ${o.status === 'ACCEPTED' ? `<button class="btn amber kds-big-btn" data-act="k-advance" data-id="${esc(o.id)}" data-next="PREPARING">START COOKING</button>` : ''}
+                  ${o.status === 'PREPARING' ? `<button class="btn emerald kds-big-btn" data-act="k-seal" data-id="${esc(o.id)}">PACKED &amp; SEAL READY</button>` : ''}
+                  ${o.status === 'QUALITY_CHECKED' ? `<button class="btn emerald kds-big-btn" data-act="k-seal" data-id="${esc(o.id)}">SEAL BAG &amp; READY</button>` : ''}
+                </div>
+              `;
+            }).join('') : '<div class="muted" style="color:#CBD5E1;font-size:18px;">All caught up! Zero pending kitchen tickets.</div>'}
+          </div>
+        </div>
+      </div>`;
+    }
+    return `<div class="stack">${switcher}${kdsToolbar}
       ${kOrders.length ? kOrders.map((o) => `
         <div class="card stack">
           <div class="row-between"><strong>${esc(o.id)} • ₹${o.total}</strong><span class="chip-badge badge-saffron">${esc(o.status.replace(/_/g, ' '))}</span></div>
@@ -1372,38 +1787,51 @@
   }
 
   function renderDeliveryForm(existing) {
+    const idProof = ui.deliveryIdPhoto || existing?.idProofUrl || '';
     return `
       <form class="card stack" id="delivery-contract-form" data-existing="${existing ? esc(existing.id) : ''}">
-        <h3>Progy Delivery Partner Handling & Seal Contract</h3>
+        <h3>Progy Delivery Partner Handling &amp; Seal Contract</h3>
         <div class="grid-3">
-          <div><label class="field-label">Full Name *</label><input class="input" name="fullName" value="${existing ? esc(existing.fullName) : ''}" required /></div>
-          <div><label class="field-label">Sample Phone</label><input class="input" name="phone" value="${existing ? esc(existing.phoneOrId) : '97000-00009'}" /></div>
+          <div><label class="field-label">Full Name *</label><input class="input" name="fullName" value="${existing ? esc(existing.fullName) : ''}" placeholder="Enter full legal name" required /></div>
+          <div><label class="field-label">Phone Number (10 digits)</label><input class="input" name="phone" inputmode="numeric" maxlength="10" value="${existing ? esc(existing.phoneOrId) : ''}" placeholder="10-digit mobile" required /></div>
           <div><label class="field-label">Vehicle</label><select name="vehicle">${['Bike', 'Scooter', 'EV Cycle'].map((v) => `<option ${existing?.vehicleType === v ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
         </div>
         <div class="grid-3">
-          <div><label class="field-label">ID / License Ref</label><input class="input" name="license" value="${existing ? esc(existing.licenseOrId) : 'DL-OD-2026-'}" /></div>
-          <div style="grid-column:span 2;"><label class="field-label">Service Area</label><input class="input" name="area" value="${existing ? esc(existing.serviceArea) : 'Saheed Nagar & Central'}" /></div>
+          <div><label class="field-label">ID / License Ref</label><input class="input" name="license" value="${existing ? esc(existing.licenseOrId) : ''}" placeholder="DL / ID Number" required /></div>
+          <div style="grid-column:span 2;"><label class="field-label">Service Area</label><input class="input" name="area" value="${existing ? esc(existing.serviceArea) : ''}" placeholder="e.g. Saheed Nagar &amp; Central" required /></div>
+        </div>
+        <div class="upload-box">
+          <div class="row-between" style="flex-wrap:wrap;gap:6px;">
+            <label class="field-label" style="margin:0;">${esc(L().uploadId)}</label>
+            <span class="chip-badge ${idProof ? 'badge-emerald' : 'badge-amber'}">${idProof ? '✓ ' + esc(L().jobProofAttached) : esc(L().jobProofMissing)}</span>
+          </div>
+          <input class="input" id="job-proof-file" type="file" data-proof-role="DELIVERY" accept="image/png,image/jpeg,image/webp,application/pdf" />
+          ${idProof && idProof.startsWith('data:image/') ? `<img src="${idProof}" class="thumb-preview" style="max-height:140px;" alt="ID proof preview" />` : ''}
         </div>
         ${renderMultilingualContractBox('delivery', 'emerald')}
         <label class="row" style="cursor:pointer;"><input type="checkbox" name="agreed" required /> <span class="small lang-${esc(ui.contractLang)}" dir="${ui.contractLang === 'ur' ? 'rtl' : 'ltr'}">${esc((MULTILINGUAL_CONTRACTS.delivery[ui.contractLang] || MULTILINGUAL_CONTRACTS.delivery.en).agree)}</span></label>
         <div><label class="field-label lang-${esc(ui.contractLang)}">${esc((MULTILINGUAL_CONTRACTS.delivery[ui.contractLang] || MULTILINGUAL_CONTRACTS.delivery.en).sig)}</label><input class="input" name="signature" placeholder="Type full name to sign" required /></div>
-        <button class="btn emerald full" type="submit">Sign Handling Contract & Join</button>
+        <button class="btn emerald full" type="submit">Sign Handling Contract &amp; Join</button>
       </form>
     `;
   }
 
   function renderDeliveryView() {
     const p = activePartner();
-    const switcher = `
+    const pendingBanner = ui.authSession?.verificationStatus === 'Pending Verification' && ui.role === 'DELIVERY'
+      ? `<div class="pending-banner"><div><strong>⏳ Account Status: Pending Verification</strong><div class="small">Your identity/driving license is awaiting admin approval before accepting live deliveries.</div></div><span class="chip-badge badge-amber">Pending Verification</span></div>`
+      : '';
+    const switcher = `${pendingBanner}
       <div class="card stack">
         <div class="row-between">
           <div><h2>${esc(p.fullName)}</h2><div class="muted">${esc(p.vehicleType)} • ${esc(p.licenseOrId)}</div></div>
           ${p.contractSigned ? `<span class="chip-badge badge-emerald">✓ Contract Verified</span>` : `<span class="chip-badge badge-amber">Pending Contract</span>`}
         </div>
+        ${isVerifiedOwner() ? `
         <div class="chips-scroll">
           ${data.deliveryPartners.map((it) => `<button class="filter-chip ${it.id === p.id && !ui.newPartnerMode ? 'active' : ''}" data-act="select-partner" data-id="${esc(it.id)}">${esc(it.fullName)}</button>`).join('')}
           <button class="filter-chip ${ui.newPartnerMode ? 'active' : ''}" data-act="toggle-new-partner">+ New Partner</button>
-        </div>
+        </div>` : ''}
       </div>
     `;
     if (ui.newPartnerMode) return `<div class="stack">${switcher}${renderDeliveryForm(null)}</div>`;
@@ -1417,7 +1845,7 @@
           <div class="card stack">
             <div class="row-between"><h3>${esc(o.id)} • ${esc(o.kitchenName)}</h3><span class="chip-badge ${o.sealVerified ? 'badge-emerald' : 'badge-amber'}">${o.sealVerified ? 'Seal Verified' : 'Check Seal'}</span></div>
             <div class="progress-track"><div class="progress-fill" style="width:${o.status === 'PICKED_UP' ? '78' : '35'}%;"></div></div>
-            <div class="small"><strong>Tamper Seal:</strong> <span class="mono">${esc(o.tamperSealCode)}</span> • Masked: <span class="mono">${esc(o.maskedPhone || '+91-80-6192-XXXX')}</span> • ${esc(o.paymentMethod)}</div>
+            <div class="small"><strong>Tamper Seal:</strong> <span class="mono">${esc(o.tamperSealCode)}</span> • Masked: <span class="mono">${esc(o.maskedPhone || '+91-80-6192-XXXX')}</span> • ${esc(o.paymentMethod)}${o.batchGroupId ? ' • <span class="chip-badge badge-emerald-soft">Batched +₹20</span>' : ''}</div>
             <div class="row">
               <button class="pill-btn" data-act="copy" data-text="${esc(o.pickupAddress)}">📋 Copy Pickup</button>
               <button class="pill-btn" data-act="copy" data-text="${esc(o.dropOffAddress)}">📋 Copy Drop-off</button>
@@ -1430,17 +1858,34 @@
             </div>
             ${o.status !== 'PICKED_UP'
               ? `<button class="btn emerald full" data-act="confirm-pickup" data-id="${esc(o.id)}">Confirm Tamper Seal Intact &amp; Pick Up</button>`
-              : `<button class="btn full" data-act="mark-delivered" data-id="${esc(o.id)}">Mark Delivered (+₹45)</button>`}
+              : `
+                <div class="callout amber row-between" style="flex-wrap:wrap;gap:8px;">
+                  <div>
+                    <strong class="small">🔐 Enter Customer 4-Digit Delivery OTP</strong>
+                    <div class="small muted">Protects against wrong-address handoffs</div>
+                  </div>
+                  <div class="row">
+                    <input class="otp-input" type="text" inputmode="numeric" maxlength="4" id="otp-input-${esc(o.id)}" placeholder="0000" aria-label="4-digit Delivery OTP" />
+                    <button class="btn" data-act="verify-deliver-otp" data-id="${esc(o.id)}">Verify &amp; Deliver (+₹${o.batchGroupId ? 65 : 45})</button>
+                  </div>
+                </div>
+              `}
           </div>
-        `).join('') : `<div class="card muted">No active deliveries. Accept a pickup from the Pickups tab.</div>`}
+        `).join('') : `<div class="card muted">No active deliveries. Accept a pickup or use Auto-Assign Batch on the Pickups tab.</div>`}
       </div>`;
     }
     if (ui.deliveryTab === 'RETURNS_EARNINGS') {
+      const incentive = Math.floor((p.onTimeStreak || 0) / 3) * 30;
+      const basePay = (p.completedDeliveries || 0) * 45;
       return `<div class="stack">${switcher}
         <div class="grid-3">
-          <div class="card"><div class="metric-lbl">Completed Deliveries</div><div class="metric-val">${p.completedDeliveries}</div></div>
+          <div class="card"><div class="metric-lbl">Completed Drops</div><div class="metric-val">${p.completedDeliveries}</div></div>
           <div class="card"><div class="metric-lbl">Today's Earnings</div><div class="metric-val" style="color:var(--emerald);">₹${p.earnings}</div></div>
-          <div class="card"><div class="metric-lbl">On-Time Streak</div><div class="metric-val" style="color:var(--saffron-dark);">${p.onTimeStreak}</div></div>
+          <div class="card"><div class="metric-lbl">On-Time Streak</div><div class="metric-val" style="color:var(--saffron-dark);">${p.onTimeStreak} 🔥</div></div>
+        </div>
+        <div class="callout emerald row-between" style="flex-wrap:wrap;gap:8px;">
+          <div class="small"><strong>Per-Drop Incentive Breakdown:</strong> Base ₹45/drop (₹${basePay}) • Batch Bonus +₹20/batch • 3-Drop Streak Bonus ₹30 (Earned: ₹${incentive})</div>
+          <span class="chip-badge badge-emerald">Next bonus: ${3 - ((p.onTimeStreak || 0) % 3)} drop(s)</span>
         </div>
         <h3>Disputed Return Verification</h3>
         ${data.disputes.length ? data.disputes.map((d) => `
@@ -1459,10 +1904,16 @@
     }
     const pickups = data.orders.filter((o) => o.status === 'READY_FOR_PICKUP' && !o.deliveryPartnerId);
     return `<div class="stack">${switcher}
+      ${pickups.length ? `
+        <div class="callout sky row-between" style="flex-wrap:wrap;gap:8px;">
+          <div class="small"><strong>⚡ Auto-Assignment &amp; Batching Ready:</strong> ${pickups.length} sealed order(s) waiting in your zone. Batch up to 2 for +₹20 bonus!</div>
+          <button class="btn emerald" data-act="auto-batch-assign">Auto-Assign Best Batch</button>
+        </div>
+      ` : ''}
       ${pickups.length ? pickups.map((o) => `
         <div class="card stack">
           <div class="row-between"><strong>${esc(o.id)} • ${esc(o.kitchenName)}</strong><span class="chip-badge badge-emerald mono">Seal ${esc(o.tamperSealCode)}</span></div>
-          <div class="small" style="color:var(--saffron-dark);">${esc(o.customerPhone)} • ${esc(o.paymentMethod)}</div>
+          <div class="small" style="color:var(--saffron-dark);">${esc(o.maskedPhone || '+91-80-6192-XXXX')} • ${esc(o.paymentMethod)}</div>
           <div class="callout slate small"><strong>Pickup:</strong> ${esc(o.pickupAddress)} <button class="pill-btn" data-act="copy" data-text="${esc(o.pickupAddress)}">Copy</button></div>
           <div class="callout slate small"><strong>Drop-off:</strong> ${esc(o.dropOffAddress)} <button class="pill-btn" data-act="copy" data-text="${esc(o.dropOffAddress)}">Copy</button></div>
           <button class="btn full" data-act="accept-pickup" data-id="${esc(o.id)}">Accept Pickup (+₹45)</button>
@@ -1578,82 +2029,240 @@
     `;
   }
 
+  function renderAuthUploadBox(fieldKey, label, docState, errText) {
+    const isPdf = docState?.type === 'application/pdf';
+    return `
+      <div class="upload-box">
+        <label class="field-label" style="margin:0;">${esc(label)} *</label>
+        <input class="input auth-doc-input" type="file" data-doc-key="${esc(fieldKey)}" accept="image/png,image/jpeg,image/webp,application/pdf" />
+        <div class="small muted">Accepted: PNG, JPG, WEBP, or PDF • Max 5 MB</div>
+        ${docState ? `
+          <div class="upload-preview">
+            ${isPdf ? `<span style="font-size:28px;">📄</span>` : `<img src="${docState.previewUrl}" alt="${esc(docState.name)} preview" />`}
+            <div style="flex:1;min-width:140px;">
+              <div class="small"><strong>${esc(docState.name)}</strong></div>
+              <div class="small muted">${(docState.size / 1024).toFixed(0)} KB • Ready for secure upload</div>
+            </div>
+            <button type="button" class="pill-btn" data-act="auth-remove-doc" data-doc-key="${esc(fieldKey)}" style="color:var(--crimson);">Remove</button>
+          </div>
+        ` : ''}
+        ${errText ? `<div class="auth-err">${esc(errText)}</div>` : ''}
+      </div>
+    `;
+  }
+
+  function renderPasswordField(id, name, label, value, showFlag, errText, showStrength = false) {
+    const st = showStrength ? evaluatePasswordStrength(value) : null;
+    return `
+      <div>
+        <label class="field-label" for="${esc(id)}">${esc(label)}</label>
+        <div class="pw-wrap">
+          <input class="input" id="${esc(id)}" name="${esc(name)}" type="${showFlag ? 'text' : 'password'}" value="${esc(value || '')}" autocomplete="${showStrength ? 'new-password' : 'current-password'}" placeholder="${showStrength ? 'Min 8 chars, upper, lower, number, symbol' : 'Enter password'}" required />
+          <button type="button" class="pw-toggle" data-act="auth-toggle-pw" data-target="${esc(name === 'confirmPassword' ? 'confirm' : 'primary')}" aria-label="${showFlag ? 'Hide password' : 'Show password'}">${showFlag ? '🙈' : '👁'}</button>
+        </div>
+        ${showStrength ? `
+          <div class="pw-strength-bar"><div class="pw-strength-fill" id="pw-strength-fill" style="width:${st.pct}%;background:${st.color};"></div></div>
+          <div class="small muted" id="pw-strength-text" style="margin-top:3px;">Strength: ${st.label} (needs 8+ chars, uppercase, lowercase, digit &amp; symbol)</div>
+        ` : ''}
+        ${errText ? `<div class="auth-err">${esc(errText)}</div>` : ''}
+      </div>
+    `;
+  }
+
   function renderLoginGate() {
     ensureOwnerProfile();
-    const langMeta = ODISHA_LANGS.find((l) => l.code === ui.contractLang) || ODISHA_LANGS[0];
-    const selKitchen = data.kitchens.find((k) => k.id === ui.selectedDemoKitchenId) || data.kitchens[0];
-    const selPartner = data.deliveryPartners.find((p) => p.id === ui.selectedDemoPartnerId) || data.deliveryPartners[0];
+    const a = ui.auth;
+    const errs = a.errors || {};
+    const st = S.get();
+    const lb = L();
+    const isSignup = a.mode === 'SIGNUP';
+    const isForgot = a.mode === 'FORGOT';
+    const isStep2 = a.step === 2;
+    const otpDisabled = a.otpSending || a.otpResendSec > 0;
+    const otpBtnText = a.otpSending
+      ? 'Sending...'
+      : a.otpResendSec > 0
+        ? `Resend OTP (${a.otpResendSec}s)`
+        : 'Resend 6-digit OTP';
+
     return `
       <div class="login-gate">
-        <div class="login-card">
+        <div class="login-card login-simple">
           <div class="progy-thermal-ribbon"></div>
-          <div class="row" style="gap:14px;align-items:center;">
-            ${progyEmblemHtml(false)}
-            <div style="flex:1;min-width:200px;">
-              <h1 style="font-size:26px;">Progy • ପ୍ରୋଗି</h1>
-              <div class="muted">Select your language &amp; Demo ID every time you sign in.</div>
-              <div class="row" style="margin-top:6px;">
-                <span class="chip-badge badge-emerald">Owner: ${esc(OWNER_EMAIL)}</span>
-                <span class="chip-badge badge-saffron">${ODISHA_LANGS.length} Odisha Languages</span>
+          <div class="row-between" style="gap:10px;align-items:center;">
+            <div class="row" style="gap:10px;align-items:center;">
+              ${progyEmblemHtml(false)}
+              <div>
+                <h1 style="font-size:22px;margin:0;">${esc(cfg().brandName || 'Progy')}</h1>
+                <div class="muted small">${esc(isForgot ? lb.forgotPassword : isSignup ? lb.createAccount : lb.signIn)}</div>
               </div>
             </div>
-          </div>
-
-          <div class="stack" style="gap:6px;">
-            <strong class="small" style="color:var(--saffron-dark);">1. Choose Language / ଭାଷା ବାଛନ୍ତୁ</strong>
-            <div class="contract-lang-bar">
-              ${ODISHA_LANGS.map((l) => `<button type="button" class="contract-lang-chip ${l.code === langMeta.code ? 'active' : ''} lang-${l.code}" data-act="set-contract-lang" data-lang="${l.code}">${esc(l.label)}</button>`).join('')}
+            <div class="row" style="gap:6px;">
+              <button type="button" class="pill-btn" data-act="toggle-theme" aria-label="Toggle Theme">${st.theme === 'dark' ? '☀️' : '🌙'}</button>
             </div>
           </div>
 
-          <div class="stack" style="gap:8px;">
-            <strong class="small" style="color:var(--slate-800);">2. Select Your Demo ID / Account</strong>
-            <div class="demo-id-grid">
-              <button type="button" class="demo-id-card ${ui.selectedDemoId === 'OWNER' ? 'selected' : ''}" data-act="pick-demo-id" data-id="OWNER">
-                <div class="row-between"><strong>👑 Company Owner</strong><span class="chip-badge badge-saffron">Admin</span></div>
-                <div class="small mono muted">${esc(data.ownerProfile.email)}</div>
-                <div class="small muted">Full audit, FSSAI verification, 50% disputes &amp; settings</div>
-              </button>
-              <button type="button" class="demo-id-card ${ui.selectedDemoId === 'CUSTOMER' ? 'selected' : ''}" data-act="pick-demo-id" data-id="CUSTOMER">
-                <div class="row-between"><strong>🍽️ Customer</strong><span class="chip-badge badge-emerald">Order</span></div>
-                <div class="small mono muted">${esc(data.customerProfile.email)}</div>
-                <div class="small muted">${esc(data.customerProfile.name)} • Track &amp; 50% cashback</div>
-              </button>
-              <button type="button" class="demo-id-card ${ui.selectedDemoId === 'KITCHEN' ? 'selected' : ''}" data-act="pick-demo-id" data-id="KITCHEN">
-                <div class="row-between"><strong>🍳 Cloud Kitchen</strong><span class="chip-badge badge-amber">Partner</span></div>
-                <div class="small muted">${esc(selKitchen?.name || 'Kitchen')}</div>
-                <div class="small muted">FSSAI contract, daily menu &amp; foil/thermal dispatch</div>
-              </button>
-              <button type="button" class="demo-id-card ${ui.selectedDemoId === 'DELIVERY' ? 'selected' : ''}" data-act="pick-demo-id" data-id="DELIVERY">
-                <div class="row-between"><strong>🛵 Delivery Partner</strong><span class="chip-badge badge-sky">Rider</span></div>
-                <div class="small muted">${esc(selPartner?.fullName || 'Rider')}</div>
-                <div class="small muted">Handling protocol, upright transit &amp; pickups</div>
-              </button>
-            </div>
-            ${ui.selectedDemoId === 'KITCHEN' ? `
-              <select id="gate-kitchen-select" class="input">
-                ${data.kitchens.map((k) => `<option value="${esc(k.id)}" ${k.id === selKitchen?.id ? 'selected' : ''}>Kitchen ID: ${esc(k.name)} (${esc(k.ownerName)})</option>`).join('')}
-              </select>
-            ` : ''}
-            ${ui.selectedDemoId === 'DELIVERY' ? `
-              <select id="gate-partner-select" class="input">
-                ${data.deliveryPartners.map((p) => `<option value="${esc(p.id)}" ${p.id === selPartner?.id ? 'selected' : ''}>Rider ID: ${esc(p.fullName)} (${esc(p.vehicleType)})</option>`).join('')}
-              </select>
-            ` : ''}
+          <div class="segmented-3" aria-label="Language">
+            <button type="button" class="seg-btn ${st.language === 'en' ? 'active' : ''}" data-act="set-contract-lang" data-lang="en">English</button>
+            <button type="button" class="seg-btn ${st.language === 'or' ? 'active' : ''}" data-act="set-contract-lang" data-lang="or">ଓଡ଼ିଆ</button>
+            <button type="button" class="seg-btn ${st.language === 'hi' ? 'active' : ''}" data-act="set-contract-lang" data-lang="hi">हिन्दी</button>
           </div>
 
-          <button type="button" class="btn emerald full" style="min-height:48px;font-size:15px;" data-act="enter-selected-demo">
-            Continue in ${esc(langMeta.short)} as ${ui.selectedDemoId === 'OWNER' ? 'Owner (' + esc(data.ownerProfile.email) + ')' : ui.selectedDemoId}
-          </button>
-
-          <form class="card stack" id="gate-custom-login-form" style="background:var(--bg);margin-top:0;">
-            <strong class="small">Or Sign In with Custom Email &amp; Password (Demo)</strong>
-            <div class="grid-3">
-              <input class="input" name="email" type="email" placeholder="Email (e.g. ${esc(OWNER_EMAIL)})" style="grid-column:span 2;" required />
-              <input class="input" name="password" type="password" placeholder="Password" />
+          <div class="row-between" style="align-items:center;">
+            <div class="auth-step-indicator">
+              <span class="auth-step-dot ${isStep2 ? 'done' : 'active'}"></span>
+              <span class="auth-step-dot ${isStep2 ? 'active' : ''}"></span>
+              <span>${isStep2 ? 'Step 2 / 2 • Email OTP' : 'Step 1 / 2'}</span>
             </div>
-            <button class="btn slate full" type="submit">Sign In with This ID</button>
-          </form>
+            ${isStep2 ? `<button type="button" class="link-btn" data-act="auth-step-back">← ${esc(lb.backToLogin)}</button>` : ''}
+          </div>
+
+          ${!isStep2 && !isForgot ? `
+            <div class="auth-mode-tabs" style="grid-template-columns:1fr 1fr;" role="tablist" aria-label="Authentication Mode">
+              <button type="button" role="tab" aria-selected="${a.mode === 'LOGIN'}" class="auth-mode-tab ${a.mode === 'LOGIN' ? 'active' : ''}" data-act="auth-mode" data-mode="LOGIN">${esc(lb.signIn)}</button>
+              <button type="button" role="tab" aria-selected="${a.mode === 'SIGNUP'}" class="auth-mode-tab ${a.mode === 'SIGNUP' ? 'active' : ''}" data-act="auth-mode" data-mode="SIGNUP">${esc(lb.createAccount)}</button>
+            </div>
+
+            <div class="role-select-3">
+              <button type="button" class="role-option-card ${a.role === 'CUSTOMER' ? 'selected' : ''}" data-act="auth-role" data-role="CUSTOMER">
+                <strong>🍽️ ${esc(lb.roleCustomer)}</strong>
+              </button>
+              <button type="button" class="role-option-card ${a.role === 'KITCHEN' ? 'selected' : ''}" data-act="auth-role" data-role="KITCHEN">
+                <strong>🍳 ${esc(lb.roleKitchen)}</strong>
+              </button>
+              <button type="button" class="role-option-card ${a.role === 'DELIVERY' ? 'selected' : ''}" data-act="auth-role" data-role="DELIVERY">
+                <strong>🛵 ${esc(lb.roleDelivery)}</strong>
+              </button>
+            </div>
+          ` : ''}
+
+          ${a.notice ? `<div class="auth-notice ${esc(a.notice.kind || 'info')}">${esc(a.notice.text)}</div>` : ''}
+
+          ${isStep2 ? `
+            <form class="stack" id="auth-otp-step-form" novalidate>
+              <div class="stack" style="gap:6px;text-align:center;">
+                <h2 style="margin:0;font-size:20px;">${esc(lb.otpStepTitle)}</h2>
+                <div class="muted small">${esc(lb.otpStepDesc)}<br/><strong style="color:var(--slate-900);">${esc(a.email)}</strong></div>
+              </div>
+
+              <div>
+                <label class="field-label" for="auth-otp-input" style="text-align:center;">6-Digit OTP</label>
+                <input class="input mono otp-big-input" id="auth-otp-input" name="otp" type="text" inputmode="numeric" maxlength="6" value="${esc(a.otpInput)}" placeholder="••••••" autocomplete="one-time-code" autofocus required />
+                ${errs.otp ? `<div class="auth-err" style="text-align:center;">${esc(errs.otp)}</div>` : ''}
+              </div>
+
+              ${isForgot ? `
+                ${renderPasswordField('auth-password', 'password', lb.newPassword + ' *', '', a.showPassword, errs.password, true)}
+                ${renderPasswordField('auth-confirm-password', 'confirmPassword', lb.confirmPassword + ' *', '', a.showConfirmPassword, errs.confirmPassword, false)}
+              ` : ''}
+
+              <button type="submit" class="btn emerald full" style="min-height:48px;font-size:15px;" ${a.otpVerifying || a.submitting ? 'disabled' : ''}>
+                ${a.otpVerifying || a.submitting ? 'Please wait...' : (isForgot ? esc(lb.resetPasswordBtn) : esc(lb.verifyContinue))}
+              </button>
+
+              <div class="row-between" style="flex-wrap:wrap;gap:8px;">
+                <button type="button" class="link-btn" data-act="auth-step-back">← Change Email</button>
+                <button type="button" id="auth-send-otp-btn" class="pill-btn" data-act="auth-send-otp" ${otpDisabled ? 'disabled' : ''}>${esc(otpBtnText)}</button>
+              </div>
+            </form>
+          ` : `
+            <form class="stack" id="auth-main-form" novalidate>
+              ${isSignup && a.role === 'CUSTOMER' ? `
+                <div>
+                  <label class="field-label" for="auth-fullname">Full Name *</label>
+                  <input class="input" id="auth-fullname" name="fullName" value="${esc(a.fullName)}" placeholder="Enter your full name" autocomplete="name" required />
+                  ${errs.fullName ? `<div class="auth-err">${esc(errs.fullName)}</div>` : ''}
+                </div>
+              ` : ''}
+
+              ${isSignup && a.role === 'KITCHEN' ? `
+                <div class="grid-2" style="gap:10px;">
+                  <div>
+                    <label class="field-label" for="auth-business-name">Kitchen Name *</label>
+                    <input class="input" id="auth-business-name" name="businessName" value="${esc(a.businessName)}" placeholder="Business name" required />
+                    ${errs.businessName ? `<div class="auth-err">${esc(errs.businessName)}</div>` : ''}
+                  </div>
+                  <div>
+                    <label class="field-label" for="auth-owner-name">Owner Name *</label>
+                    <input class="input" id="auth-owner-name" name="ownerName" value="${esc(a.ownerName)}" placeholder="Full legal name" required />
+                    ${errs.ownerName ? `<div class="auth-err">${esc(errs.ownerName)}</div>` : ''}
+                  </div>
+                </div>
+              ` : ''}
+
+              ${isSignup && a.role === 'DELIVERY' ? `
+                <div>
+                  <label class="field-label" for="auth-fullname">Full Name *</label>
+                  <input class="input" id="auth-fullname" name="fullName" value="${esc(a.fullName)}" placeholder="Enter your full legal name" autocomplete="name" required />
+                  ${errs.fullName ? `<div class="auth-err">${esc(errs.fullName)}</div>` : ''}
+                </div>
+              ` : ''}
+
+              <div>
+                <label class="field-label" for="auth-email">${esc(lb.emailAddress)} *</label>
+                <input class="input" id="auth-email" name="email" type="email" inputmode="email" value="${esc(a.email)}" placeholder="name@domain.com" autocomplete="email" required />
+                ${errs.email ? `<div class="auth-err">${esc(errs.email)}</div>` : ''}
+              </div>
+
+              ${isSignup ? `
+                <div>
+                  <label class="field-label" for="auth-phone">${esc(lb.phoneNumber)} (10 digits) *</label>
+                  <input class="input" id="auth-phone" name="phone" type="tel" inputmode="numeric" maxlength="10" value="${esc(a.phone)}" placeholder="10-digit mobile number" autocomplete="tel" required />
+                  ${errs.phone ? `<div class="auth-err">${esc(errs.phone)}</div>` : ''}
+                </div>
+              ` : ''}
+
+              ${isSignup && a.role === 'KITCHEN' ? `
+                <div>
+                  <label class="field-label" for="auth-fssai-num">FSSAI License (14 digits) *</label>
+                  <input class="input mono" id="auth-fssai-num" name="fssaiNumber" type="text" inputmode="numeric" maxlength="14" value="${esc(a.fssaiNumber)}" placeholder="14-digit FSSAI code" required />
+                  ${errs.fssaiNumber ? `<div class="auth-err">${esc(errs.fssaiNumber)}</div>` : ''}
+                </div>
+                ${renderAuthUploadBox('fssaiDoc', lb.uploadFssai, a.fssaiDoc, errs.fssaiDoc)}
+              ` : ''}
+
+              ${isSignup && a.role === 'DELIVERY' ? `
+                <div class="grid-2" style="gap:10px;">
+                  <div>
+                    <label class="field-label" for="auth-vehicle-type">Vehicle *</label>
+                    <select class="input" id="auth-vehicle-type" name="vehicleType">
+                      ${['Bike', 'Scooter', 'EV Cycle', 'Car'].map((v) => `<option value="${esc(v)}" ${a.vehicleType === v ? 'selected' : ''}>${esc(v)}</option>`).join('')}
+                    </select>
+                  </div>
+                  <div>
+                    <label class="field-label" for="auth-vehicle-number">Vehicle No. *</label>
+                    <input class="input mono" id="auth-vehicle-number" name="vehicleNumber" value="${esc(a.vehicleNumber)}" placeholder="OD02AB1234" required />
+                    ${errs.vehicleNumber ? `<div class="auth-err">${esc(errs.vehicleNumber)}</div>` : ''}
+                  </div>
+                </div>
+                ${renderAuthUploadBox('idDoc', lb.uploadId, a.idDoc, errs.idDoc)}
+              ` : ''}
+
+              ${!isForgot ? renderPasswordField('auth-password', 'password', 'Password *', '', a.showPassword, errs.password, isSignup) : ''}
+              ${isSignup ? renderPasswordField('auth-confirm-password', 'confirmPassword', lb.confirmPassword + ' *', '', a.showConfirmPassword, errs.confirmPassword, false) : ''}
+
+              ${!isSignup && !isForgot ? `
+                <div class="row-between" style="margin-top:-6px;">
+                  <span class="small muted">OTP is sent to your email next.</span>
+                  <button type="button" class="link-btn" data-act="auth-mode" data-mode="FORGOT">${esc(lb.forgotPassword)}</button>
+                </div>
+              ` : ''}
+
+              <button type="submit" class="btn emerald full" style="min-height:48px;font-size:15px;" ${a.submitting || a.otpSending ? 'disabled' : ''}>
+                ${a.submitting || a.otpSending ? 'Please wait...' : (isForgot ? esc(lb.sendResetOtp) : esc(lb.continueSendOtp))}
+              </button>
+
+              ${isForgot ? `
+                <div style="text-align:center;">
+                  <button type="button" class="link-btn" data-act="auth-mode" data-mode="LOGIN">← ${esc(lb.backToLogin)} to ${esc(lb.signIn)}</button>
+                </div>
+              ` : ''}
+            </form>
+          `}
+
+          <div class="small muted" style="text-align:center;">
+            Passwords are always hidden and verified on the server.
+          </div>
         </div>
       </div>
     `;
@@ -1708,16 +2317,27 @@
     }
     if (ui.ownerTab === 'FSSAI') {
       return `<div class="stack">
-        <div class="row-between"><div><h2>FSSAI Compliance Audit</h2><div class="muted">Owner: ${esc(data.ownerProfile.email)}</div></div></div>
-        ${data.kitchens.map((k) => `
-          <div class="card row-between">
-            <div>
-              <strong>${esc(k.name)}</strong>
-              <div class="small muted">${esc(k.ownerName)} • ${esc(k.hygieneId)} • ${esc(k.pickupAddress)}</div>
+        <div class="row-between"><div><h2>${esc(L().fssaiAudit)}</h2><div class="muted">Review uploaded FSSAI proof photos &amp; kitchen compliance</div></div></div>
+        ${data.kitchens.map((k) => {
+          const proof = k.fssaiCertUrl || '';
+          const isImg = proof.startsWith('data:image/') || proof.startsWith('http');
+          return `
+          <div class="card stack">
+            <div class="row-between" style="flex-wrap:wrap;gap:8px;">
+              <div>
+                <strong>${esc(k.name)}</strong>
+                <div class="small muted">${esc(k.ownerName)} • ${esc(k.hygieneId)} • ${esc(k.pickupAddress)}</div>
+              </div>
+              <div class="row">
+                <span class="chip-badge ${proof ? 'badge-emerald' : 'badge-crimson'}">${proof ? '✓ ' + esc(L().jobProofAttached) : '⚠ Missing FSSAI Photo'}</span>
+                <span class="chip-badge ${k.contractSigned ? 'badge-emerald' : 'badge-amber'}">${k.contractSigned ? '✓ Contract Signed' : 'Pending'}</span>
+              </div>
             </div>
-            <span class="chip-badge ${k.contractSigned ? 'badge-emerald' : 'badge-amber'}">${k.contractSigned ? '✓ Contract & FSSAI Signed' : 'Pending'}</span>
-          </div>
-        `).join('')}
+            ${isImg ? `<img src="${proof}" class="thumb-preview" style="max-height:200px;" alt="FSSAI certificate proof for ${esc(k.name)}" />`
+              : proof ? `<div class="callout emerald small">📄 PDF FSSAI certificate proof attached for audit.</div>`
+                : `<div class="callout amber small">No FSSAI photo proof uploaded yet. Kitchen must submit photo proof in the <strong>Job</strong> or <strong>Contract</strong> tab.</div>`}
+          </div>`;
+        }).join('')}
       </div>`;
     }
     if (ui.ownerTab === 'DISPUTES') {
@@ -1798,69 +2418,285 @@
     </div>`;
   }
 
-  function renderSettingsBoard() {
-    ensureOwnerProfile();
-    const isOwnerRole = ui.role === 'OWNER';
-    const profile = isOwnerRole ? data.ownerProfile : data.customerProfile;
-    const addr = selectedAddress() || { label: 'Home', street: '', landmark: '', area: '', pinCode: '' };
-    const langMeta = ODISHA_LANGS.find((l) => l.code === ui.contractLang) || ODISHA_LANGS[0];
+  function renderJobArea() {
+    const lb = L();
+    const st = S.get();
+    const role = ui.role;
+    const isKitchen = role === 'KITCHEN';
+    const isDelivery = role === 'DELIVERY';
+    const activeLang = st.language || ui.contractLang || 'en';
+    const steps = isKitchen ? (lb.jobKitchenSteps || []) : isDelivery ? (lb.jobDeliverySteps || []) : (lb.jobCustomerSteps || []);
+    const heading = isKitchen ? lb.jobKitchenHeading : isDelivery ? lb.jobDeliveryHeading : lb.jobCustomerHeading;
+    const k = activeKitchen();
+    const p = activePartner();
+    const proofUrl = isKitchen ? (ui.kitchenFssaiPhoto || k?.fssaiCertUrl || '') : isDelivery ? (ui.deliveryIdPhoto || p?.idProofUrl || '') : '';
+    const proofHeading = isKitchen ? lb.jobFssaiHeading : lb.jobIdHeading;
+    const isImg = proofUrl && proofUrl.startsWith('data:image/');
     return `
-      <div class="stack anim-rise">
+      <div class="stack anim-rise lang-${esc(activeLang)}" dir="${activeLang === 'ur' ? 'rtl' : 'ltr'}">
         <div class="card stack">
           <div class="progy-thermal-ribbon"></div>
-          <div class="row-between">
+          <div class="row-between" style="flex-wrap:wrap;gap:10px;">
             <div>
-              <h2>⚙ ${esc(L().settings)} Board</h2>
-              <div class="muted">Change name, brand/fashion name, email, phone number, address, language, multi-branch &amp; password.</div>
+              <h2 style="font-size:22px;">💼 ${esc(lb.jobTitle)}</h2>
+              <div class="muted" style="font-size:14px;">${esc(lb.jobSub)}</div>
             </div>
-            <div class="row">
-              <button type="button" class="pill-btn soft" data-act="open-drawer">Open Quick Drawer</button>
-              <button type="button" class="pill-btn primary" data-act="open-login-gate">🌐 Switch Language / ID</button>
+            <span class="chip-badge badge-saffron">${isKitchen ? '🍳 ' + esc(lb.roleKitchen) : isDelivery ? '🛵 ' + esc(lb.roleDelivery) : '🍽️ ' + esc(lb.roleCustomer)}</span>
+          </div>
+          <div class="stack" style="gap:6px;">
+            <strong class="small">🌐 ${esc(lb.languageSection)}</strong>
+            <div class="segmented-3">
+              <button type="button" class="seg-btn ${activeLang === 'en' ? 'active' : ''}" data-act="set-contract-lang" data-lang="en">English</button>
+              <button type="button" class="seg-btn ${activeLang === 'or' ? 'active' : ''}" data-act="set-contract-lang" data-lang="or">ଓଡ଼ିଆ</button>
+              <button type="button" class="seg-btn ${activeLang === 'hi' ? 'active' : ''}" data-act="set-contract-lang" data-lang="hi">हिन्दी</button>
             </div>
           </div>
         </div>
 
+        <div class="card stack">
+          <h3 style="font-size:18px;">${esc(heading)}</h3>
+          <div class="stack" style="gap:10px;">
+            ${steps.map((txt, idx) => `
+              <div class="step-card">
+                <span class="step-num">${idx + 1}</span>
+                <div style="font-size:15.5px;line-height:1.5;font-weight:600;color:var(--slate-900);">${esc(txt)}</div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+
+        ${isKitchen || isDelivery ? `
+          <div class="card stack" style="border-color:${proofUrl ? 'var(--emerald)' : 'var(--amber)'};">
+            <div class="row-between" style="flex-wrap:wrap;gap:8px;">
+              <h3 style="font-size:18px;">${isKitchen ? '📄 ' : '🪪 '}${esc(proofHeading)}</h3>
+              <span class="chip-badge ${proofUrl ? 'badge-emerald' : 'badge-crimson'}">${proofUrl ? '✓ ' + esc(lb.jobProofAttached) : '⚠ ' + esc(lb.jobProofMissing)}</span>
+            </div>
+            <div class="upload-box">
+              <label class="field-label" for="job-proof-file" style="font-size:14px;">${esc(isKitchen ? lb.uploadFssai : lb.uploadId)}</label>
+              <input class="input" id="job-proof-file" type="file" data-proof-role="${isKitchen ? 'KITCHEN' : 'DELIVERY'}" accept="image/png,image/jpeg,image/webp,application/pdf" />
+              <div class="small muted">PNG, JPG, WEBP, PDF • Max 5 MB</div>
+              ${isImg ? `<img src="${proofUrl}" class="thumb-preview" style="max-height:220px;" alt="Proof photo preview" />`
+                : proofUrl ? `<div class="callout emerald small">📄 PDF ${esc(lb.jobProofAttached)}</div>` : ''}
+            </div>
+            <button type="button" class="btn emerald full" style="min-height:48px;font-size:15px;" data-act="save-job-proof">${esc(lb.jobSaveProof)}</button>
+          </div>
+        ` : ''}
+      </div>
+    `;
+  }
+
+  function renderSettingsBoard() {
+    ensureOwnerProfile();
+    const lb = L();
+    const st = S.get();
+    const isOwnerRole = ui.role === 'OWNER' && isVerifiedOwner();
+    const profile = isOwnerRole ? data.ownerProfile : data.customerProfile;
+    const displayName = (ui.role === 'KITCHEN' ? activeKitchen()?.name : ui.role === 'DELIVERY' ? activePartner()?.fullName : (st.fullName || profile.name)) || 'User';
+    const displayEmail = st.email || ui.authSession?.email || profile.email || '';
+    const displayPhone = st.phone || profile.phone || '';
+    const addr = selectedAddress() || { label: 'Home', street: '', landmark: '', area: '', pinCode: '' };
+    const langMeta = ODISHA_LANGS.find((l) => l.code === ui.contractLang) || ODISHA_LANGS[0];
+    const isKitchen = ui.role === 'KITCHEN';
+    const isDelivery = ui.role === 'DELIVERY';
+    const proofAttached = isKitchen ? Boolean(ui.kitchenFssaiPhoto || activeKitchen()?.fssaiCertUrl) : isDelivery ? Boolean(ui.deliveryIdPhoto || activePartner()?.idProofUrl) : true;
+    const roleLabel = isOwnerRole ? lb.roleOwner : isKitchen ? lb.roleKitchen : isDelivery ? lb.roleDelivery : lb.roleCustomer;
+    const verifyStatus = ui.authSession?.verificationStatus || 'Verified';
+
+    return `
+      <div class="stack anim-rise">
+        <div class="card profile-hero-card">
+          <div class="profile-hero-info">
+            <div class="profile-avatar-lg">${esc(displayName.trim().charAt(0).toUpperCase() || 'U')}</div>
+            <div class="stack" style="gap:4px;">
+              <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center;">
+                <h2 style="margin:0;">${esc(displayName)}</h2>
+                <span class="chip-badge badge-saffron">${esc(roleLabel)}</span>
+                <span class="chip-badge ${verifyStatus === 'Verified' ? 'badge-emerald' : 'badge-amber'}">${verifyStatus === 'Verified' ? '✓ ' + esc(lb.emailVerified) : esc(verifyStatus)}</span>
+              </div>
+              <div class="muted small">${esc(displayEmail || 'No email saved')}${displayPhone ? ' • ' + esc((st.countryCode || '+91') + ' ' + displayPhone) : ''}</div>
+              <div class="small muted">${esc(lb.savedDeviceNote)}</div>
+            </div>
+          </div>
+          <div class="row" style="gap:8px;flex-wrap:wrap;">
+            ${ui.prevTab ? `<button type="button" class="pill-btn" data-act="back-from-profile">← ${esc(lb.backToLogin)}</button>` : ''}
+            <button type="button" class="pill-btn primary" data-act="open-job">💼 ${esc(lb.job)}</button>
+            <button type="button" class="pill-btn" data-act="logout-session">🚪 ${esc(lb.logout)}</button>
+          </div>
+        </div>
+
         <div class="settings-grid">
-          <form class="card stack" id="settings-profile-form">
-            <h3>Identity, Email &amp; Phone</h3>
-            <div><label class="field-label">Person's / Full Name *</label><input class="input" name="name" value="${esc(profile.name)}" required /></div>
-            <div><label class="field-label">Business / Fashion / Kitchen Brand Name</label><input class="input" name="brandName" value="${esc(profile.brandName || '')}" placeholder="e.g. Progy Odisha Kitchen" /></div>
-            <div><label class="field-label">Email Address *</label><input class="input" name="email" type="email" value="${esc(profile.email || '')}" required /></div>
-            <div><label class="field-label">Phone Number *</label><input class="input" name="phone" value="${esc(profile.phone || '')}" required /></div>
-            <button class="btn full" type="submit">${esc(L().saveSettings)}</button>
+          <div class="card stack">
+            <div class="row-between"><h3>🌐 ${esc(lb.languageSection)}</h3><span class="chip-badge badge-emerald">${esc(langMeta.short)}</span></div>
+            <div class="segmented-3">
+              <button type="button" class="seg-btn ${st.language === 'en' ? 'active' : ''}" data-act="set-contract-lang" data-lang="en">English</button>
+              <button type="button" class="seg-btn ${st.language === 'or' ? 'active' : ''}" data-act="set-contract-lang" data-lang="or">ଓଡ଼ିଆ</button>
+              <button type="button" class="seg-btn ${st.language === 'hi' ? 'active' : ''}" data-act="set-contract-lang" data-lang="hi">हिन्दी</button>
+            </div>
+            <button type="button" class="pill-btn" data-act="toggle-settings-langs">${ui.showSettingsLangs ? '▲' : '▼'} 8 Odisha Languages</button>
+            ${ui.showSettingsLangs ? `
+              <div class="contract-lang-bar">
+                ${ODISHA_LANGS.map((l) => `<button type="button" class="contract-lang-chip ${l.code === langMeta.code ? 'active' : ''} lang-${l.code}" data-act="set-contract-lang" data-lang="${l.code}">${esc(l.label)}</button>`).join('')}
+              </div>
+            ` : ''}
+          </div>
+
+          <div class="card stack">
+            <h3>💼 ${esc(lb.jobTitle)}</h3>
+            <div class="muted small">${esc(lb.jobSub)}</div>
+            ${isKitchen || isDelivery ? `
+              <div class="callout ${proofAttached ? 'emerald' : 'amber'} small">
+                ${proofAttached ? '✓ ' + esc(lb.jobProofAttached) : '⚠ ' + esc(lb.jobProofMissing)}
+              </div>
+            ` : ''}
+            <button type="button" class="btn primary full" style="min-height:46px;" data-act="open-job">💼 ${esc(lb.jobOpenBtn)}</button>
+          </div>
+
+          <form class="card stack" id="settings-profile-form" novalidate>
+            <h3>👤 ${esc(lb.accountDetails)}</h3>
+            <div><label class="field-label">${esc(lb.fullName)} *</label><input class="input" name="name" value="${esc(displayName)}" required /></div>
+            <div><label class="field-label">Business / Brand Name</label><input class="input" name="brandName" value="${esc(profile.brandName || '')}" placeholder="e.g. Progy Odisha Kitchen" /></div>
+            <div><label class="field-label">${esc(lb.emailAddress)} *</label><input class="input" name="email" type="email" inputmode="email" value="${esc(displayEmail)}" required /></div>
+            <div class="phone-split">
+              <div>
+                <label class="field-label">Code</label>
+                <select class="input" name="countryCode" aria-label="Country Code">
+                  ${S.COUNTRY_CODES.map((c) => `<option value="${esc(c.code)}" ${(st.countryCode || '+91') === c.code ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}
+                </select>
+              </div>
+              <div>
+                <label class="field-label">${esc(lb.phoneNumber)} (10 digits) *</label>
+                <input class="input" name="phone" type="tel" inputmode="numeric" maxlength="10" value="${esc(displayPhone)}" placeholder="10-digit mobile" required />
+              </div>
+            </div>
+            <button class="btn emerald full" type="submit" style="min-height:46px;">${esc(lb.saveSettings)}</button>
           </form>
 
           <form class="card stack" id="settings-address-form">
-            <h3>Default Delivery / Pickup Address</h3>
+            <h3>📍 ${esc(lb.defaultAddress)}</h3>
             <div class="grid-3">
               <div><label class="field-label">Label</label><input class="input" name="label" value="${esc(addr.label)}" /></div>
-              <div style="grid-column:span 2;"><label class="field-label">PIN Code *</label><input class="input" name="pinCode" value="${esc(addr.pinCode)}" required /></div>
+              <div style="grid-column:span 2;"><label class="field-label">PIN Code *</label><input class="input" name="pinCode" inputmode="numeric" maxlength="6" value="${esc(addr.pinCode)}" required /></div>
             </div>
             <div><label class="field-label">Street / Plot *</label><input class="input" name="street" value="${esc(addr.street)}" required /></div>
             <div><label class="field-label">Landmark</label><input class="input" name="landmark" value="${esc(addr.landmark || '')}" /></div>
             <div><label class="field-label">Area / City</label><input class="input" name="area" value="${esc(addr.area || '')}" /></div>
-            <button class="btn emerald full" type="submit">Save Default Address</button>
+            <button class="btn full" type="submit" style="min-height:46px;">Save Default Address</button>
           </form>
 
-          <div class="card stack">
-            <div class="row-between"><h3>Language Selection</h3><span class="chip-badge badge-emerald">${esc(langMeta.short)}</span></div>
-            <div class="segmented-3">
-              <button type="button" class="seg-btn ${ui.contractLang === 'en' ? 'active' : ''}" data-act="set-contract-lang" data-lang="en">English</button>
-              <button type="button" class="seg-btn ${ui.contractLang === 'or' ? 'active' : ''}" data-act="set-contract-lang" data-lang="or">ଓଡ଼ିଆ</button>
-              <button type="button" class="seg-btn ${ui.contractLang === 'hi' ? 'active' : ''}" data-act="set-contract-lang" data-lang="hi">हिन्दी</button>
+          <div class="card stack" style="grid-column:1 / -1;">
+            <div class="row-between" style="flex-wrap:wrap;gap:8px;">
+              <h3 style="margin:0;">🔒 ${esc(lb.changePassword)}</h3>
+              <button type="button" class="link-btn" data-act="toggle-pw-reset">${esc(lb.forgotResetTitle)}</button>
             </div>
+            ${ui.pwChangeNotice ? `<div class="auth-notice ${esc(ui.pwChangeNotice.kind)}">${esc(ui.pwChangeNotice.text)}</div>` : ''}
+            <form class="grid-3" id="settings-change-pw-form" style="gap:10px;align-items:end;" novalidate>
+              <div>
+                <label class="field-label" for="set-pw-cur">${esc(lb.currentPassword)} *</label>
+                <div class="pw-wrap">
+                  <input class="input" id="set-pw-cur" name="currentPassword" type="${ui.showPwCur ? 'text' : 'password'}" autocomplete="current-password" placeholder="••••••" required />
+                  <button type="button" class="pw-toggle" data-act="pw-toggle-settings" data-field="cur" aria-label="Show or hide password">${ui.showPwCur ? '🙈' : '👁'}</button>
+                </div>
+              </div>
+              <div>
+                <label class="field-label" for="set-pw-new">${esc(lb.newPassword)} *</label>
+                <div class="pw-wrap">
+                  <input class="input" id="set-pw-new" name="newPassword" type="${ui.showPwNew ? 'text' : 'password'}" autocomplete="new-password" placeholder="8+ chars, A-z, 0-9, symbol" required />
+                  <button type="button" class="pw-toggle" data-act="pw-toggle-settings" data-field="new" aria-label="Show or hide password">${ui.showPwNew ? '🙈' : '👁'}</button>
+                </div>
+              </div>
+              <div>
+                <label class="field-label" for="set-pw-conf">${esc(lb.confirmPassword)} *</label>
+                <div class="pw-wrap">
+                  <input class="input" id="set-pw-conf" name="confirmPassword" type="${ui.showPwConf ? 'text' : 'password'}" autocomplete="new-password" placeholder="Repeat new password" required />
+                  <button type="button" class="pw-toggle" data-act="pw-toggle-settings" data-field="conf" aria-label="Show or hide password">${ui.showPwConf ? '🙈' : '👁'}</button>
+                </div>
+              </div>
+              <div style="grid-column:1 / -1;">
+                <button type="submit" class="btn emerald" style="min-height:46px;">${esc(lb.updatePassword)}</button>
+              </div>
+            </form>
+
+            ${ui.pwResetOpen ? `
+              <div class="pw-reset-box stack">
+                <div class="row-between" style="flex-wrap:wrap;gap:8px;">
+                  <strong>📧 ${esc(lb.forgotResetTitle)}</strong>
+                  <button type="button" class="pill-btn" data-act="toggle-pw-reset">Close</button>
+                </div>
+                ${ui.pwResetNotice ? `<div class="auth-notice ${esc(ui.pwResetNotice.kind)}">${esc(ui.pwResetNotice.text)}</div>` : ''}
+                <form class="stack" id="settings-reset-pw-form" novalidate>
+                  <div class="otp-verify-row">
+                    <input class="input" id="set-reset-email" name="email" type="email" value="${esc(ui.pwResetEmail || displayEmail)}" placeholder="name@domain.com" required />
+                    <button type="button" id="set-reset-send-btn" class="btn slate" data-act="pw-reset-send-otp" ${ui.pwResetOtpSending || ui.pwResetResendSec > 0 ? 'disabled' : ''}>
+                      ${ui.pwResetOtpSending ? 'Sending...' : ui.pwResetResendSec > 0 ? `Resend (${ui.pwResetResendSec}s)` : esc(lb.sendResetOtp)}
+                    </button>
+                  </div>
+                  ${ui.pwResetOtpSent ? `
+                    <div class="grid-3" style="gap:10px;">
+                      <div>
+                        <label class="field-label" for="set-reset-otp">6-Digit OTP *</label>
+                        <input class="input mono" id="set-reset-otp" name="otp" inputmode="numeric" maxlength="6" placeholder="123456" required />
+                      </div>
+                      <div>
+                        <label class="field-label" for="set-reset-new">${esc(lb.newPassword)} *</label>
+                        <input class="input" id="set-reset-new" name="newPassword" type="password" placeholder="8+ chars, A-z, 0-9, symbol" required />
+                      </div>
+                      <div>
+                        <label class="field-label" for="set-reset-conf">${esc(lb.confirmPassword)} *</label>
+                        <input class="input" id="set-reset-conf" name="confirmPassword" type="password" placeholder="Confirm password" required />
+                      </div>
+                    </div>
+                    <button type="submit" class="btn emerald full" style="min-height:46px;">${esc(lb.resetPasswordBtn)}</button>
+                  ` : ''}
+                </form>
+              </div>
+            ` : ''}
+          </div>
+
+          <div class="card stack">
+            <h3>🔔 ${esc(lb.notificationsSection)}</h3>
+            <label class="toggle-row">
+              <span class="small"><strong>${esc(lb.orderAlerts)}</strong></span>
+              <span class="switch"><input type="checkbox" data-act="toggle-pref" data-key="orderAlerts" ${st.orderAlerts ? 'checked' : ''} /><span class="switch-slider"></span></span>
+            </label>
+            <label class="toggle-row">
+              <span class="small"><strong>${esc(lb.soundEffects)}</strong></span>
+              <span class="switch"><input type="checkbox" data-act="toggle-pref" data-key="soundEffects" ${st.soundEffects ? 'checked' : ''} /><span class="switch-slider"></span></span>
+            </label>
+            <label class="toggle-row">
+              <span class="small"><strong>${esc(lb.darkTheme)}</strong></span>
+              <span class="switch"><input type="checkbox" data-act="toggle-theme-switch" ${st.theme === 'dark' ? 'checked' : ''} /><span class="switch-slider"></span></span>
+            </label>
+            <label class="toggle-row">
+              <span class="small"><strong>${esc(lb.multiBranch)}</strong></span>
+              <span class="switch"><input type="checkbox" data-act="toggle-multibranch" ${st.multiBranchEnabled ? 'checked' : ''} /><span class="switch-slider"></span></span>
+            </label>
+            ${st.multiBranchEnabled ? `
+              <select id="settings-branch-select" aria-label="Active Branch">
+                ${data.branches.filter((b) => b.active).map((b) => `<option value="${esc(b.id)}" ${b.id === st.activeBranchId ? 'selected' : ''}>${esc(b.name)} (${esc(b.code)})</option>`).join('')}
+              </select>
+            ` : ''}
+          </div>
+
+          <div class="card stack">
+            <h3>🥗 ${esc(lb.dietaryDefaults)}</h3>
+            <div class="diet-seg-grid">
+              ${S.DEFAULT_DIET_FILTERS.map((df) => `<button type="button" class="seg-btn ${st.defaultDietaryFilter === df ? 'active' : ''}" data-act="set-default-diet" data-diet="${esc(df)}">${esc(df)}</button>`).join('')}
+            </div>
+            <label class="field-label">${esc(lb.allergyExclusions)}</label>
             <div class="contract-lang-bar">
-              ${ODISHA_LANGS.map((l) => `<button type="button" class="contract-lang-chip ${l.code === langMeta.code ? 'active' : ''} lang-${l.code}" data-act="set-contract-lang" data-lang="${l.code}">${esc(l.label)}</button>`).join('')}
+              ${S.ALLERGY_OPTIONS.map((al) => `<button type="button" class="contract-lang-chip ${st.allergyExclusions.includes(al) ? 'active' : ''}" data-act="toggle-allergy" data-val="${esc(al)}">${esc(al)}</button>`).join('')}
             </div>
           </div>
 
-          <form class="card stack" id="settings-password-form">
-            <h3>Password &amp; Security</h3>
-            <div class="muted">${data.demoPasswordHash ? '✓ Custom demo password is set.' : 'Set a password for this demo account (stored locally as SHA-256 hash).'}</div>
-            <div><label class="field-label">New Password (min 6 chars) *</label><input class="input" name="newPass" type="password" minlength="6" required /></div>
-            <div><label class="field-label">Confirm Password *</label><input class="input" name="confirmPass" type="password" minlength="6" required /></div>
-            <button class="btn slate full" type="submit">Update Password</button>
-          </form>
+          <div class="card stack" style="grid-column:1 / -1;">
+            <h3>🛡 ${esc(lb.supportLegal)}</h3>
+            <div class="row" style="gap:10px;flex-wrap:wrap;">
+              <button type="button" class="btn outline" data-act="open-help">❓ ${esc(lb.helpSupport)}</button>
+              <button type="button" class="btn outline" data-act="open-privacy">📄 ${esc(lb.privacyPolicy)}</button>
+              <button type="button" class="btn slate" data-act="logout-session">🚪 ${esc(lb.logout)}</button>
+              <button type="button" class="btn outline-crimson" data-act="clear-local-logout">🗑 ${esc(lb.clearData)}</button>
+            </div>
+          </div>
         </div>
       </div>
     `;
@@ -1874,29 +2710,29 @@
     const errs = ui.drawerErrors || {};
     root.innerHTML = `
       <div class="settings-drawer-backdrop" data-act="close-drawer-backdrop">
-        <aside class="settings-drawer" role="dialog" aria-modal="true" aria-label="Settings Drawer">
+        <aside class="settings-drawer" role="dialog" aria-modal="true" aria-label="${esc(L().settings)}">
           <div class="settings-drawer-head">
             <div>
               <h3 style="margin:0;">⚙ ${esc(L().settings)}</h3>
-              <div class="small muted">Saved automatically on this device</div>
+              <div class="small muted">${esc(L().savedDeviceNote)}</div>
             </div>
-            <button type="button" class="pill-btn btn-gear-icon" data-act="close-drawer" aria-label="Close Settings">✕</button>
+            <button type="button" class="pill-btn btn-gear-icon" data-act="close-drawer" aria-label="Close">✕</button>
           </div>
           <div class="settings-drawer-body">
             <form class="drawer-section" id="drawer-account-form" novalidate>
-              <div class="drawer-section-title"><span>👤 Account &amp; Contact Details</span></div>
+              <div class="drawer-section-title"><span>👤 ${esc(L().accountDetails)}</span></div>
               <div>
-                <label class="field-label">Full Name *</label>
-                <input class="input" name="fullName" value="${esc(st.fullName)}" placeholder="Your full name" required />
+                <label class="field-label">${esc(L().fullName)} *</label>
+                <input class="input" name="fullName" value="${esc(st.fullName)}" placeholder="${esc(L().fullName)}" required />
                 ${errs.fullName ? `<div class="field-err">${esc(errs.fullName)}</div>` : ''}
               </div>
               <div>
-                <label class="field-label">Email Address *</label>
+                <label class="field-label">${esc(L().emailAddress)} *</label>
                 <input class="input" name="email" type="email" inputmode="email" value="${esc(st.email)}" placeholder="name@example.com" required />
                 ${errs.email ? `<div class="field-err">${esc(errs.email)}</div>` : ''}
               </div>
               <div>
-                <label class="field-label">Phone Number (10 digits) *</label>
+                <label class="field-label">${esc(L().phoneNumber)} *</label>
                 <div class="phone-input-group">
                   <select name="countryCode" aria-label="Country code">
                     ${S.COUNTRY_CODES.map((c) => `<option value="${esc(c.code)}" ${st.countryCode === c.code ? 'selected' : ''}>${esc(c.code)}</option>`).join('')}
@@ -1909,13 +2745,14 @@
             </form>
 
             <div class="drawer-section">
-              <div class="drawer-section-title"><span>🌐 Language Selection</span><span class="chip-badge badge-saffron">${esc(st.language.toUpperCase())}</span></div>
+              <div class="drawer-section-title"><span>🌐 ${esc(L().languageSection)}</span><span class="chip-badge badge-saffron">${esc(st.language.toUpperCase())}</span></div>
               <div class="segmented-3">
                 <button type="button" class="seg-btn ${st.language === 'en' ? 'active' : ''}" data-act="set-contract-lang" data-lang="en">English</button>
                 <button type="button" class="seg-btn ${st.language === 'or' ? 'active' : ''}" data-act="set-contract-lang" data-lang="or">ଓଡ଼ିଆ</button>
                 <button type="button" class="seg-btn ${st.language === 'hi' ? 'active' : ''}" data-act="set-contract-lang" data-lang="hi">हिन्दी</button>
               </div>
-              <button type="button" class="pill-btn" data-act="toggle-drawer-langs">${ui.drawerShowAllLangs ? 'Hide extra languages ▲' : 'More Odisha languages (8 total) ▼'}</button>
+              <button type="button" class="btn primary full" style="min-height:46px;" data-act="open-job">💼 ${esc(L().jobOpenBtn)}</button>
+              <button type="button" class="pill-btn" data-act="toggle-drawer-langs">${ui.drawerShowAllLangs ? '▲' : '▼'} 8 Odisha Languages</button>
               ${ui.drawerShowAllLangs ? `
                 <div class="contract-lang-bar">
                   ${ODISHA_LANGS.map((l) => `<button type="button" class="contract-lang-chip ${st.language === l.code ? 'active' : ''}" data-act="set-contract-lang" data-lang="${l.code}">${esc(l.label)}</button>`).join('')}
@@ -1924,21 +2761,21 @@
             </div>
 
             <div class="drawer-section">
-              <div class="drawer-section-title"><span>🔔 App &amp; Notification Preferences</span></div>
+              <div class="drawer-section-title"><span>🔔 ${esc(L().notificationsSection)}</span></div>
               <label class="toggle-row">
-                <span class="small"><strong>Order / Status Alerts</strong><br/><span class="muted">Notify on kitchen &amp; rider updates</span></span>
+                <span class="small"><strong>${esc(L().orderAlerts)}</strong></span>
                 <span class="switch"><input type="checkbox" data-act="toggle-pref" data-key="orderAlerts" ${st.orderAlerts ? 'checked' : ''} /><span class="switch-slider"></span></span>
               </label>
               <label class="toggle-row">
-                <span class="small"><strong>Sound Effects</strong><br/><span class="muted">Chime on order events &amp; saves</span></span>
+                <span class="small"><strong>${esc(L().soundEffects)}</strong></span>
                 <span class="switch"><input type="checkbox" data-act="toggle-pref" data-key="soundEffects" ${st.soundEffects ? 'checked' : ''} /><span class="switch-slider"></span></span>
               </label>
               <label class="toggle-row">
-                <span class="small"><strong>Dark Theme Mode</strong><br/><span class="muted">Switch between Dark / Light UI</span></span>
+                <span class="small"><strong>${esc(L().darkTheme)}</strong></span>
                 <span class="switch"><input type="checkbox" data-act="toggle-theme-switch" ${st.theme === 'dark' ? 'checked' : ''} /><span class="switch-slider"></span></span>
               </label>
               <label class="toggle-row">
-                <span class="small"><strong>Multi-Branch System</strong><br/><span class="muted">Filter kitchens &amp; AI by branch</span></span>
+                <span class="small"><strong>${esc(L().multiBranch)}</strong></span>
                 <span class="switch"><input type="checkbox" data-act="toggle-multibranch" ${st.multiBranchEnabled ? 'checked' : ''} /><span class="switch-slider"></span></span>
               </label>
               ${st.multiBranchEnabled ? `
@@ -1949,12 +2786,12 @@
             </div>
 
             <div class="drawer-section">
-              <div class="drawer-section-title"><span>🥗 Dietary &amp; Customization Preferences</span></div>
-              <label class="field-label">Default Filter</label>
-              <div class="segmented-3">
-                ${['All', 'Veg', 'Non-Veg'].map((df) => `<button type="button" class="seg-btn ${st.defaultDietaryFilter === df ? 'active' : ''}" data-act="set-default-diet" data-diet="${df}">${df}</button>`).join('')}
+              <div class="drawer-section-title"><span>🥗 ${esc(L().dietaryDefaults)}</span></div>
+              <label class="field-label">${esc(L().dietaryDefaults)}</label>
+              <div class="diet-seg-grid">
+                ${S.DEFAULT_DIET_FILTERS.map((df) => `<button type="button" class="seg-btn ${st.defaultDietaryFilter === df ? 'active' : ''}" data-act="set-default-diet" data-diet="${esc(df)}">${esc(df)}</button>`).join('')}
               </div>
-              <label class="field-label">Allergy / Ingredient Exclusions</label>
+              <label class="field-label">${esc(L().allergyExclusions)}</label>
               <div class="contract-lang-bar">
                 ${S.ALLERGY_OPTIONS.map((al) => `<button type="button" class="contract-lang-chip ${st.allergyExclusions.includes(al) ? 'active' : ''}" data-act="toggle-allergy" data-val="${esc(al)}">${esc(al)}</button>`).join('')}
               </div>
@@ -1962,10 +2799,11 @@
             </div>
 
             <div class="drawer-section">
-              <div class="drawer-section-title"><span>🛡 Support &amp; Legal</span></div>
+              <div class="drawer-section-title"><span>🛡 ${esc(L().supportLegal)}</span></div>
               <button type="button" class="btn outline full" data-act="open-help">❓ ${esc(L().helpSupport)}</button>
               <button type="button" class="btn outline full" data-act="open-privacy">📄 ${esc(L().privacyPolicy)}</button>
-              <button type="button" class="btn outline-crimson full" data-act="clear-local-logout">🚪 ${esc(L().clearData)}</button>
+              <button type="button" class="btn slate full" data-act="logout-session">🚪 ${esc(L().logout || 'Log Out')}</button>
+              <button type="button" class="btn outline-crimson full" data-act="clear-local-logout">🗑 ${esc(L().clearData)}</button>
             </div>
           </div>
         </aside>
@@ -1973,139 +2811,80 @@
     `;
   }
 
-  function renderAiWidget() {
-    if (!ui.aiOpen) {
-      return `<button type="button" class="ai-fab" data-act="open-ai" aria-label="Open Gemini AI Concierge"><span>✨</span><span>${esc(L().aiConcierge)}${ui.cart.length ? ' • Pair Cart' : ''}</span></button>`;
-    }
-    return `
-      <div class="ai-widget-panel" role="dialog" aria-label="Progy Gemini AI Concierge">
-        <div class="ai-widget-head">
-          <div>
-            <strong>✨ Progy AI Concierge</strong>
-            <div style="font-size:11px;opacity:0.8;">${ui.cart.length ? `Cart-aware (${cartCount()} item) • ` : ''}${esc(activeBranch()?.code || 'All')} • /api/chat proxy</div>
-          </div>
-          <button type="button" class="pill-btn" data-act="close-ai" aria-label="Close AI">✕</button>
-        </div>
-        <div class="ai-widget-body" id="ai-msg-list">
-          <div class="chips-scroll" style="padding:0;">
-            <button type="button" class="filter-chip" data-act="ai-pair-cart">🥗 Pair Cart Sides/Dips</button>
-            <button type="button" class="filter-chip" data-act="ai-quick" data-prompt="Suggest a healthy lunch under ₹200 honoring my diet and allergies">Under ₹200</button>
-            <button type="button" class="filter-chip" data-act="ai-quick" data-prompt="Suggest spice-level tweaks and ingredient swaps for my current cart">Spice / Swaps</button>
-          </div>
-          ${ui.aiMessages.map((m) => `<div class="ai-bubble ${m.role === 'user' ? 'user' : 'bot'}">${esc(m.text)}</div>`).join('')}
-          ${ui.aiLoading ? `
-            <div class="ai-bubble bot stack" style="gap:6px;width:82%;">
-              <div class="row small"><span class="spinner"></span><span>Thinking via /api/chat...</span></div>
-              <div class="skeleton"></div>
-              <div class="skeleton" style="width:72%;"></div>
-            </div>
-          ` : ''}
-          ${ui.aiError ? `
-            <div class="error-banner">
-              <span>⚠️ ${esc(ui.aiError)}</span>
-              <button type="button" class="pill-btn" data-act="ai-retry">↻ Retry</button>
-            </div>
-          ` : ''}
-        </div>
-        <form class="ai-widget-foot" id="ai-chat-form">
-          <input class="input" name="prompt" placeholder="Ask for dishes, sides, drinks or swaps..." ${ui.aiLoading ? 'disabled' : ''} required />
-          <button class="btn" type="submit" ${ui.aiLoading ? 'disabled' : ''}>Send</button>
-        </form>
-      </div>
-    `;
-  }
-
-  async function sendAiMessage(promptText, mode = 'concierge') {
-    const clean = String(promptText || '').trim();
-    if (!clean && mode !== 'pairing') return;
-    const st = S.get();
-    ui.aiOpen = true;
-    ui.aiError = null;
-    ui.aiLastPrompt = { promptText: clean, mode };
-    ui.aiMessages.push({ role: 'user', text: clean || 'Suggest sides, dips or drinks to pair with my cart!' });
-    ui.aiLoading = true;
-    render();
-    const listEl = document.getElementById('ai-msg-list');
-    if (listEl) listEl.scrollTop = listEl.scrollHeight;
-
-    const menuHighlights = data.kitchens.flatMap((k) =>
-      k.menuItems.slice(0, 3).map((m) => `${m.name} ₹${m.price} (${m.isVeg ? 'Veg' : 'Non-Veg'}${m.isVegan ? ', Vegan' : ''}${m.isJain ? ', Jain' : ''})`)
-    ).concat(SIDES_ADDONS.map((sd) => `Side: ${sd.name} ₹${sd.price}`));
-
-    try {
-      const resp = await fetch('/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: clean,
-          mode,
-          language: st.language || ui.contractLang || 'en',
-          branch: st.multiBranchEnabled ? (activeBranch()?.name || 'Central') : 'All Branches',
-          diet: st.defaultDietaryFilter || 'All',
-          budget: 350,
-          allergies: [...st.allergyExclusions, ...(st.customAllergy ? [st.customAllergy] : [])],
-          cart: ui.cart.map((c) => ({ name: c.name, qty: c.qty, price: c.price, opt: c.opt })),
-          menu: menuHighlights,
-        }),
-      });
-      const json = await resp.json().catch(() => ({}));
-      ui.aiLoading = false;
-      if (!resp.ok && !json.reply) {
-        ui.aiError = json.error || `Server error (${resp.status}).`;
-      } else {
-        ui.aiMessages.push({ role: 'bot', text: json.reply || 'Try pairing with Boondi Raita & Mint Chutney!' });
-        if (json.fallback && json.error) {
-          ui.aiError = json.retryable ? json.error : 'Using smart offline suggestion (set GEMINI_API_KEY on Vercel for live AI).';
-        }
-      }
-    } catch {
-      ui.aiLoading = false;
-      ui.aiError = 'Offline or /api/chat unreachable. Tap Retry when back online.';
-      ui.aiMessages.push({
-        role: 'bot',
-        text: ui.cart.length
-          ? `Offline tip for ${ui.cart[0].name}: pair with Boondi & Mint Raita (₹45), Mint Chutney (₹30), or Masala Chaas (₹40).`
-          : 'Offline tip: Try Everyday Home Veg Thali (₹150) or Subz Saffron Paneer Biryani (₹240).',
-      });
-    }
-    render();
-    const listAfter = document.getElementById('ai-msg-list');
-    if (listAfter) listAfter.scrollTop = listAfter.scrollHeight;
-  }
-
   function render() {
     if (ui.showLoginGate) {
       document.getElementById('app').innerHTML = renderLoginGate();
-      const drawerRoot = document.getElementById('drawer-root');
-      if (drawerRoot) drawerRoot.innerHTML = '';
-      const gk = document.getElementById('gate-kitchen-select');
-      if (gk) gk.addEventListener('change', (e) => { ui.selectedDemoKitchenId = e.target.value; });
-      const gp = document.getElementById('gate-partner-select');
-      if (gp) gp.addEventListener('change', (e) => { ui.selectedDemoPartnerId = e.target.value; });
+      renderSettingsDrawer();
+      const pwInput = document.getElementById('auth-password');
+      if (pwInput) {
+        pwInput.addEventListener('input', () => {
+          const fill = document.getElementById('pw-strength-fill');
+          const txt = document.getElementById('pw-strength-text');
+          if (fill && txt) {
+            const st = evaluatePasswordStrength(pwInput.value);
+            fill.style.width = `${st.pct}%`;
+            fill.style.background = st.color;
+            txt.textContent = `Strength: ${st.label} (needs 8+ chars, uppercase, lowercase, digit & symbol)`;
+          }
+        });
+      }
+      const syncFields = ['auth-email', 'auth-otp-input', 'auth-fullname', 'auth-business-name', 'auth-owner-name', 'auth-contact-email', 'auth-phone', 'auth-fssai-num', 'auth-vehicle-type', 'auth-vehicle-number'];
+      syncFields.forEach((fid) => {
+        const el = document.getElementById(fid);
+        if (!el) return;
+        el.addEventListener('input', () => {
+          const map = {
+            'auth-email': 'email',
+            'auth-otp-input': 'otpInput',
+            'auth-fullname': 'fullName',
+            'auth-business-name': 'businessName',
+            'auth-owner-name': 'ownerName',
+            'auth-contact-email': 'contactEmail',
+            'auth-phone': 'phone',
+            'auth-fssai-num': 'fssaiNumber',
+            'auth-vehicle-type': 'vehicleType',
+            'auth-vehicle-number': 'vehicleNumber',
+          };
+          const key = map[fid];
+          if (key) ui.auth[key] = el.value;
+        });
+      });
       return;
     }
 
+    if (ui.role === 'OWNER' && !isVerifiedOwner()) {
+      ui.role = ui.authSession?.role && ui.authSession.role !== 'OWNER' ? ui.authSession.role : 'CUSTOMER';
+    }
     const activeTab = ui.role === 'OWNER' ? ui.ownerTab : ui.role === 'CUSTOMER' ? ui.customerTab : ui.role === 'KITCHEN' ? ui.kitchenTab : ui.deliveryTab;
     const body = activeTab === 'DOWNLOAD'
       ? renderDownloadPage()
-      : activeTab === 'SETTINGS'
-        ? renderSettingsBoard()
-        : ui.role === 'OWNER'
-          ? renderOwnerView()
-          : ui.role === 'CUSTOMER'
-            ? (ui.customerTab === 'BROWSE' ? renderCustomerBrowse() : ui.customerTab === 'DAILY_MEALS' ? renderDailyMeals() : ui.customerTab === 'TRACK_TRACE' ? renderTrackTrace() : renderOrders())
-            : ui.role === 'KITCHEN' ? renderKitchenView() : renderDeliveryView();
+      : activeTab === 'JOB'
+        ? renderJobArea()
+        : (activeTab === 'SETTINGS' || activeTab === 'PROFILE_SETTINGS')
+          ? renderSettingsBoard()
+          : ui.role === 'OWNER' && isVerifiedOwner()
+            ? renderOwnerView()
+            : ui.role === 'CUSTOMER'
+              ? (ui.customerTab === 'BROWSE' ? renderCustomerBrowse() : ui.customerTab === 'DAILY_MEALS' ? renderDailyMeals() : ui.customerTab === 'TRACK_TRACE' ? renderTrackTrace() : renderOrders())
+              : ui.role === 'KITCHEN' ? renderKitchenView() : renderDeliveryView();
 
     document.getElementById('app').innerHTML = `
       ${renderHeader()}
       ${renderTabs()}
       <main class="container">${body}</main>
       ${renderMobileBottomNav()}
-      ${ui.role === 'CUSTOMER' && cartCount() > 0 && activeTab !== 'DOWNLOAD' && activeTab !== 'SETTINGS' ? `<button class="btn mobile-cart-fab" data-act="open-cart">🛍️ ${cartCount()} • ₹${cartTotal()}</button>` : ''}
-      ${renderAiWidget()}
+      ${ui.role === 'CUSTOMER' && cartCount() > 0 && activeTab !== 'DOWNLOAD' && activeTab !== 'SETTINGS' && activeTab !== 'PROFILE_SETTINGS' && activeTab !== 'JOB' ? `<button class="btn mobile-cart-fab" data-act="open-cart">🛍️ ${cartCount()} • ₹${cartTotal()}</button>` : ''}
     `;
 
     drawQr(document.getElementById('passport-qr'), (ui.trackedOrderId || 'PROGY') + '-PASSPORT');
+    const settingsBranchSel = document.getElementById('settings-branch-select');
+    if (settingsBranchSel) {
+      settingsBranchSel.addEventListener('change', () => {
+        S.update({ activeBranchId: settingsBranchSel.value });
+        showToast(`Switched to ${activeBranch()?.name}`, 'success');
+        render();
+      });
+    }
     const searchEl = document.getElementById('browse-search');
     if (searchEl) {
       searchEl.addEventListener('input', (e) => {
@@ -2147,7 +2926,7 @@
       inner = `
         <div class="stack">
           <div class="row-between"><h3>❓ Help &amp; Support</h3><button class="pill-btn" data-act="close-modal">✕</button></div>
-          <div class="callout emerald"><strong>Owner Desk:</strong> ${esc(cfg().supportEmail || OWNER_EMAIL)}<br/><strong>Helpline:</strong> ${esc(cfg().supportPhone || '+91-674-555-0192')}</div>
+          <div class="callout emerald"><strong>Support Desk:</strong> ${esc(cfg().supportEmail || SUPPORT_EMAIL)}<br/><strong>Helpline:</strong> ${esc(cfg().supportPhone || '+91-674-555-0192')}</div>
           <div class="callout slate small"><strong>Strict Refund Policy:</strong> ${esc(cfg().refundPolicyText || REFUND_RULE)}</div>
           <button class="btn full" data-act="close-modal">Got It</button>
         </div>`;
@@ -2157,8 +2936,8 @@
           <div class="row-between"><h3>📄 Privacy Policy</h3><button class="pill-btn" data-act="close-modal">✕</button></div>
           <div class="callout slate small stack">
             <div><strong>Masked Calling:</strong> Customer and rider phone numbers are routed via proxy numbers so personal numbers remain private.</div>
-            <div><strong>Local Preferences:</strong> Contact details, language, theme, and allergy exclusions are stored locally in your browser (localStorage).</div>
-            <div><strong>Zero Client API Keys:</strong> AI Concierge calls route through the secure server endpoint <code>/api/chat</code>.</div>
+            <div><strong>Local Preferences &amp; Offline Cache:</strong> Contact details, language, theme, menu cache, and last order are stored locally for fast low-bandwidth access.</div>
+            <div><strong>Delivery OTP &amp; Rate Limits:</strong> OTP verification and error alert hooks run through rate-limited server endpoints (<code>/api/otp</code>, <code>/api/alerts</code>) with zero exposed client API keys.</div>
           </div>
           <button class="btn full" data-act="close-modal">Close</button>
         </div>`;
@@ -2171,7 +2950,7 @@
           <div class="callout sky small">Your real phone number is hidden. Calls bridge through Progy Proxy <strong class="mono">${esc(o.maskedPhone || '+91-80-6192-XXXX')}</strong>.</div>
           <a class="btn emerald full" href="tel:${esc((o.maskedPhone || '+918061924801').replace(/[^\d+]/g, ''))}">📞 Dial Masked Number (${esc(o.maskedPhone || '+91-80-6192-XXXX')})</a>
           <div class="stack" style="max-height:190px;overflow-y:auto;padding:8px;border:1px solid var(--slate-200);border-radius:12px;">
-            ${(o.chatLog || []).length ? (o.chatLog || []).map((c) => `<div class="ai-bubble ${c.sender === ui.role ? 'user' : 'bot'}"><strong class="small">${esc(c.sender)}</strong> • ${esc(c.time)}<div>${esc(c.text)}</div></div>`).join('') : '<div class="muted small">No messages yet. Say hello without sharing your personal number.</div>'}
+            ${(o.chatLog || []).length ? (o.chatLog || []).map((c) => `<div class="chat-bubble ${c.sender === ui.role ? 'user' : 'bot'}"><strong class="small">${esc(c.sender)}</strong> • ${esc(c.time)}<div>${esc(c.text)}</div></div>`).join('') : '<div class="muted small">No messages yet. Say hello without sharing your personal number.</div>'}
           </div>
           <form class="row" id="order-chat-form" data-id="${esc(o.id)}">
             <input class="input" name="msg" placeholder="Send masked message (e.g. Please leave at gate)" required style="flex:1;" />
@@ -2386,19 +3165,100 @@
     }
     if (act === 'open-help') { ui.drawerOpen = false; ui.modal = { type: 'HELP' }; renderSettingsDrawer(); renderModal(); return; }
     if (act === 'open-privacy') { ui.drawerOpen = false; ui.modal = { type: 'PRIVACY' }; renderSettingsDrawer(); renderModal(); return; }
+    if (act === 'open-job') {
+      if (ui.role === 'OWNER') ui.ownerTab = 'JOB';
+      else if (ui.role === 'CUSTOMER') ui.customerTab = 'JOB';
+      else if (ui.role === 'KITCHEN') ui.kitchenTab = 'JOB';
+      else if (ui.role === 'DELIVERY') ui.deliveryTab = 'JOB';
+      ui.drawerOpen = false;
+      ui.modal = null;
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      render(); return;
+    }
+    if (act === 'save-job-proof') {
+      if (ui.role === 'KITCHEN') {
+        const k = activeKitchen();
+        const url = ui.kitchenFssaiPhoto || k?.fssaiCertUrl || '';
+        if (!url) { showToast(L().jobProofMissing, 'error'); return; }
+        if (k) k.fssaiCertUrl = url;
+        save(); showToast(L().jobProofAttached + '!', 'success'); render(); return;
+      }
+      if (ui.role === 'DELIVERY') {
+        const p = activePartner();
+        const url = ui.deliveryIdPhoto || p?.idProofUrl || '';
+        if (!url) { showToast(L().jobProofMissing, 'error'); return; }
+        if (p) p.idProofUrl = url;
+        save(); showToast(L().jobProofAttached + '!', 'success'); render(); return;
+      }
+      showToast(L().jobProofAttached + '!', 'success'); return;
+    }
+    if (act === 'logout-session') {
+      clearAuthSessionOnly();
+      ui.drawerOpen = false;
+      ui.modal = null;
+      showToast('Signed out cleanly. Your preferences are preserved.', 'info');
+      render(); return;
+    }
     if (act === 'clear-local-logout') {
       localStorage.removeItem(STORAGE_KEY);
       S.reset();
+      clearAuthSessionOnly();
       data = createInitialState();
-      ui.cart = []; ui.appliedPromo = null; ui.useCredits = false; ui.drawerOpen = false; ui.modal = null; ui.showLoginGate = true;
+      ui.cart = []; ui.appliedPromo = null; ui.useCredits = false; ui.drawerOpen = false; ui.modal = null;
       showToast('Local data cleared & signed out', 'info');
       render(); return;
     }
-    if (act === 'open-ai') { ui.aiOpen = true; render(); return; }
-    if (act === 'close-ai') { ui.aiOpen = false; render(); return; }
-    if (act === 'ai-quick') { sendAiMessage(el.dataset.prompt, 'concierge'); return; }
-    if (act === 'ai-pair-cart') { sendAiMessage(ui.cart.length ? `Pair sides, dips, or drinks with my cart: ${ui.cart.map((c) => c.name).join(', ')}` : 'Suggest your best main dish + side + drink combo under ₹250', 'pairing'); return; }
-    if (act === 'ai-retry' && ui.aiLastPrompt) { sendAiMessage(ui.aiLastPrompt.promptText, ui.aiLastPrompt.mode); return; }
+    if (act === 'share-group-cart') {
+      const url = buildGroupCartLink();
+      navigator.clipboard?.writeText(url).catch(() => {});
+      showToast('Group cart link copied! Share to split the bill.', 'success');
+      return;
+    }
+    if (act === 'split-delta') {
+      ui.groupSplitCount = Math.max(1, Math.min(20, ui.groupSplitCount + Number(el.dataset.delta || 0)));
+      render(); return;
+    }
+    if (act === 'toggle-kds') {
+      ui.kdsMode = !ui.kdsMode;
+      if (ui.kdsMode) S.playBeep('kds');
+      render(); return;
+    }
+    if (act === 'kds-chime') {
+      S.playBeep('kds');
+      showToast('Kitchen audio alert played!', 'info');
+      return;
+    }
+    if (act === 'auto-batch-assign') {
+      const ready = data.orders.filter((o) => o.status === 'READY_FOR_PICKUP' && !o.deliveryPartnerId);
+      const p = activePartner();
+      const batch = ready.slice(0, 2);
+      if (!batch.length) { showToast('No sealed pickups available.', 'error'); return; }
+      const batchId = batch.length > 1 ? 'BATCH-' + Math.floor(100 + Math.random() * 899) : null;
+      batch.forEach((o) => { o.deliveryPartnerId = p.id; o.deliveryPartnerName = p.fullName; o.batchGroupId = batchId; });
+      ui.deliveryTab = 'ACTIVE_DELIVERY';
+      save();
+      showToast(batchId ? `Auto-assigned batch of ${batch.length} orders (+₹20 bonus)!` : `Assigned ${batch[0].id}`, 'success');
+      render(); return;
+    }
+    if (act === 'verify-deliver-otp') {
+      const o = data.orders.find((x) => x.id === el.dataset.id);
+      const p = activePartner();
+      const entered = String(document.getElementById('otp-input-' + el.dataset.id)?.value || '').replace(/\D/g, '');
+      const expected = orderOtpCode(o);
+      if (!o) return;
+      if (entered !== expected) {
+        reportAlert('OTP_VERIFY_FAILED', `Wrong delivery OTP entered for ${o.id}`, o.id);
+        showToast('Incorrect 4-digit OTP. Ask customer to check Track & Trace.', 'error');
+        return;
+      }
+      const payout = o.batchGroupId ? 65 : 45;
+      o.status = 'DELIVERED'; o.etaMinutes = 0; o.otpVerified = true;
+      p.completedDeliveries += 1; p.earnings += payout; p.onTimeStreak += 1;
+      if (p.onTimeStreak % 3 === 0) { p.earnings += 30; showToast(`Delivered + Streak Bonus! Earned ₹${payout + 30}`, 'success'); }
+      else { showToast(`OTP verified & delivered! +₹${payout} earned`, 'success'); }
+      pushNotif('CUSTOMER', `Order ${o.id} Delivered`, 'OTP verified. Rate quality to earn ₹15 loyalty credits!', 'DELIVERY');
+      save(); render(); return;
+    }
     if (act === 'install-app') { triggerInstall(); return; }
     if (act === 'open-download') {
       if (ui.role === 'OWNER') ui.ownerTab = 'DOWNLOAD';
@@ -2418,19 +3278,177 @@
       window.scrollTo({ top: 0, behavior: 'smooth' });
       render(); return;
     }
-    if (act === 'open-login-gate') { ui.modal = null; ui.drawerOpen = false; ui.showLoginGate = true; window.scrollTo({ top: 0, behavior: 'smooth' }); render(); return; }
-    if (act === 'pick-demo-id') { ui.selectedDemoId = el.dataset.id; render(); return; }
-    if (act === 'enter-selected-demo') {
-      ui.role = ui.selectedDemoId;
-      if (ui.role === 'KITCHEN' && ui.selectedDemoKitchenId) data.activeKitchenId = ui.selectedDemoKitchenId;
-      if (ui.role === 'DELIVERY' && ui.selectedDemoPartnerId) data.activePartnerId = ui.selectedDemoPartnerId;
-      ui.showLoginGate = false;
-      save();
-      showToast(ui.role === 'OWNER' ? `Welcome Owner (${data.ownerProfile.email})` : `Signed in as ${ui.role}`, 'success');
+    if (act === 'open-profile-settings') {
+      const currentTab = activeTabForHeader();
+      if (currentTab !== 'PROFILE_SETTINGS' && currentTab !== 'SETTINGS') ui.prevTab = currentTab;
+      if (ui.role === 'OWNER') ui.ownerTab = 'PROFILE_SETTINGS';
+      else if (ui.role === 'CUSTOMER') ui.customerTab = 'PROFILE_SETTINGS';
+      else if (ui.role === 'KITCHEN') ui.kitchenTab = 'PROFILE_SETTINGS';
+      else ui.deliveryTab = 'PROFILE_SETTINGS';
+      ui.drawerOpen = false;
+      ui.modal = null;
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       render(); return;
     }
+    if (act === 'back-from-profile') {
+      const backTab = ui.prevTab || (ui.role === 'OWNER' ? 'OVERVIEW' : ui.role === 'CUSTOMER' ? 'BROWSE' : ui.role === 'KITCHEN' ? 'ACTIVE_ORDERS' : 'PICKUPS');
+      if (ui.role === 'OWNER') ui.ownerTab = backTab;
+      else if (ui.role === 'CUSTOMER') ui.customerTab = backTab;
+      else if (ui.role === 'KITCHEN') ui.kitchenTab = backTab;
+      else ui.deliveryTab = backTab;
+      ui.prevTab = null;
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      render(); return;
+    }
+    if (act === 'toggle-settings-langs') { ui.showSettingsLangs = !ui.showSettingsLangs; render(); return; }
+    if (act === 'toggle-pw-reset') {
+      ui.pwResetOpen = !ui.pwResetOpen;
+      ui.pwResetNotice = null;
+      if (ui.pwResetOpen && !ui.pwResetEmail) {
+        ui.pwResetEmail = S.get().email || ui.authSession?.email || '';
+      }
+      render(); return;
+    }
+    if (act === 'pw-toggle-settings') {
+      const fld = el.dataset.field;
+      const id = fld === 'cur' ? 'set-pw-cur' : fld === 'new' ? 'set-pw-new' : 'set-pw-conf';
+      if (fld === 'cur') ui.showPwCur = !ui.showPwCur;
+      if (fld === 'new') ui.showPwNew = !ui.showPwNew;
+      if (fld === 'conf') ui.showPwConf = !ui.showPwConf;
+      const shown = fld === 'cur' ? ui.showPwCur : fld === 'new' ? ui.showPwNew : ui.showPwConf;
+      const input = document.getElementById(id);
+      if (input) input.type = shown ? 'text' : 'password';
+      el.textContent = shown ? '🙈' : '👁';
+      return;
+    }
+    if (act === 'pw-reset-send-otp') {
+      const email = String(document.getElementById('set-reset-email')?.value || ui.pwResetEmail || '').trim().toLowerCase();
+      ui.pwResetEmail = email;
+      if (!S.validateEmail(email)) {
+        ui.pwResetNotice = { kind: 'error', text: 'Enter a valid email address.' };
+        render(); return;
+      }
+      ui.pwResetOtpSending = true;
+      ui.pwResetNotice = null;
+      render();
+      AuthService.sendEmailOtp(email)
+        .then((res) => {
+          ui.pwResetOtpSending = false;
+          ui.pwResetOtpSent = true;
+          ui.pwResetOtpToken = res.token || '';
+          ui.pwResetNotice = { kind: 'success', text: `6-digit reset code sent to ${email}.` };
+          ui.pwResetResendSec = res.resendAfterSec || 60;
+          if (pwResetTimerHandle) clearInterval(pwResetTimerHandle);
+          pwResetTimerHandle = setInterval(() => {
+            ui.pwResetResendSec = Math.max(0, (ui.pwResetResendSec || 0) - 1);
+            const btn = document.getElementById('set-reset-send-btn');
+            if (btn) {
+              btn.disabled = ui.pwResetOtpSending || ui.pwResetResendSec > 0;
+              btn.textContent = ui.pwResetResendSec > 0 ? `Resend (${ui.pwResetResendSec}s)` : L().sendResetOtp;
+            }
+            if (ui.pwResetResendSec <= 0) { clearInterval(pwResetTimerHandle); pwResetTimerHandle = null; }
+          }, 1000);
+          render();
+        })
+        .catch((err) => {
+          ui.pwResetOtpSending = false;
+          ui.pwResetNotice = { kind: 'error', text: err.message || 'Failed to send reset OTP.' };
+          render();
+        });
+      return;
+    }
+    if (act === 'open-login-gate') { ui.modal = null; ui.drawerOpen = false; ui.showLoginGate = true; window.scrollTo({ top: 0, behavior: 'smooth' }); render(); return; }
+    if (act === 'auth-mode') {
+      ui.auth.mode = el.dataset.mode;
+      ui.auth.step = 1;
+      ui.auth._pendingPassword = '';
+      ui.auth.otpInput = '';
+      ui.auth.otpToken = '';
+      ui.auth.otpSent = false;
+      ui.auth.otpVerified = false;
+      ui.auth.errors = {};
+      ui.auth.notice = null;
+      render(); return;
+    }
+    if (act === 'auth-step-back') {
+      ui.auth.step = 1;
+      ui.auth._pendingPassword = '';
+      ui.auth.otpInput = '';
+      ui.auth.otpToken = '';
+      ui.auth.otpSent = false;
+      ui.auth.otpVerified = false;
+      ui.auth.errors = {};
+      ui.auth.notice = null;
+      render(); return;
+    }
+    if (act === 'auth-role') {
+      ui.auth.role = el.dataset.role;
+      ui.auth.errors = {};
+      ui.auth.notice = null;
+      render(); return;
+    }
+    if (act === 'auth-toggle-pw') {
+      const isConfirm = el.dataset.target === 'confirm';
+      const input = document.getElementById(isConfirm ? 'auth-confirm-password' : 'auth-password');
+      if (isConfirm) ui.auth.showConfirmPassword = !ui.auth.showConfirmPassword;
+      else ui.auth.showPassword = !ui.auth.showPassword;
+      const shown = isConfirm ? ui.auth.showConfirmPassword : ui.auth.showPassword;
+      if (input) input.type = shown ? 'text' : 'password';
+      el.textContent = shown ? '🙈' : '👁';
+      el.setAttribute('aria-label', shown ? 'Hide password' : 'Show password');
+      return;
+    }
+    if (act === 'auth-remove-doc') {
+      const k = el.dataset.docKey;
+      if (k === 'fssaiDoc' || k === 'idDoc') {
+        if (ui.auth[k]?.previewUrl) URL.revokeObjectURL(ui.auth[k].previewUrl);
+        ui.auth[k] = null;
+        render();
+      }
+      return;
+    }
+    if (act === 'auth-send-otp') {
+      const email = String(document.getElementById('auth-email')?.value || ui.auth.email || '').trim().toLowerCase();
+      ui.auth.email = email;
+      if (!S.validateEmail(email)) {
+        ui.auth.errors = { ...ui.auth.errors, email: 'Please enter a valid email address.' };
+        render(); return;
+      }
+      ui.auth.errors = { ...ui.auth.errors, email: '', otp: '' };
+      ui.auth.otpSending = true;
+      ui.auth.notice = null;
+      render();
+      AuthService.sendEmailOtp(email)
+        .then((res) => {
+          ui.auth.otpSending = false;
+          ui.auth.otpSent = true;
+          ui.auth.otpToken = res.token || '';
+          ui.auth.notice = { kind: 'success', text: `6-digit verification code sent to ${email}. Check your inbox (valid 10 min).` };
+          startOtpCooldown(res.resendAfterSec || 60);
+          render();
+        })
+        .catch((err) => {
+          ui.auth.otpSending = false;
+          ui.auth.notice = { kind: 'error', text: err.message || 'Failed to send OTP.' };
+          render();
+        });
+      return;
+    }
+    if (act === 'auth-verify-otp') {
+      const form = document.getElementById('auth-otp-step-form');
+      if (form) form.requestSubmit();
+      return;
+    }
     if (act === 'set-role') {
-      ui.role = el.dataset.role;
+      const targetRole = el.dataset.role;
+      if (targetRole === 'OWNER' && !isVerifiedOwner()) {
+        showToast('Access restricted.', 'error');
+        return;
+      }
+      if (!isVerifiedOwner() && targetRole !== (ui.authSession?.role || 'CUSTOMER')) {
+        return;
+      }
+      ui.role = targetRole;
       ui.newKitchenMode = false; ui.newPartnerMode = false;
       if (ui.role === 'KITCHEN' && !activeKitchen().contractSigned) ui.kitchenTab = 'CONTRACT';
       if (ui.role === 'DELIVERY' && !activePartner().contractSigned) ui.deliveryTab = 'CONTRACT';
@@ -2601,8 +3619,8 @@
       save(); showToast('Subscription updated', 'success'); render(); return;
     }
     if (act === 'track-order') { ui.trackedOrderId = el.dataset.id; ui.customerTab = 'TRACK_TRACE'; render(); return; }
-    if (act === 'select-kitchen') { data.activeKitchenId = el.dataset.id; ui.newKitchenMode = false; save(); render(); return; }
-    if (act === 'toggle-new-kitchen') { ui.newKitchenMode = !ui.newKitchenMode; render(); return; }
+    if (act === 'select-kitchen') { if (!isVerifiedOwner()) return; data.activeKitchenId = el.dataset.id; ui.newKitchenMode = false; save(); render(); return; }
+    if (act === 'toggle-new-kitchen') { if (!isVerifiedOwner()) return; ui.newKitchenMode = !ui.newKitchenMode; render(); return; }
     if (act === 'toggle-busy-mode') {
       const k = data.kitchens.find((x) => x.id === el.dataset.id);
       if (k) { k.busyMode = el.checked; k.prepDelayMin = el.checked ? 15 : 0; save(); showToast(el.checked ? 'Busy Mode ON (+15 min prep delay)' : 'Busy Mode OFF', 'info'); render(); }
@@ -2641,8 +3659,8 @@
       data.branches = data.branches.filter((x) => x.id !== el.dataset.id);
       save(); showToast('Branch deleted', 'info'); render(); return;
     }
-    if (act === 'select-partner') { data.activePartnerId = el.dataset.id; ui.newPartnerMode = false; save(); render(); return; }
-    if (act === 'toggle-new-partner') { ui.newPartnerMode = !ui.newPartnerMode; render(); return; }
+    if (act === 'select-partner') { if (!isVerifiedOwner()) return; data.activePartnerId = el.dataset.id; ui.newPartnerMode = false; save(); render(); return; }
+    if (act === 'toggle-new-partner') { if (!isVerifiedOwner()) return; ui.newPartnerMode = !ui.newPartnerMode; render(); return; }
     if (act === 'k-advance') {
       const o = data.orders.find((x) => x.id === el.dataset.id);
       if (o) { o.status = el.dataset.next; pushNotif('CUSTOMER', `Order ${o.id}: ${o.status}`, 'Kitchen updated progress', 'ORDER'); save(); showToast(`Updated ${o.id}`, 'success'); render(); }
@@ -2696,6 +3714,59 @@
       const o = data.orders.find((x) => x.id === e.target.dataset.orderId);
       if (o) { o.status = e.target.value; save(); showToast(`Order ${o.id} → ${o.status}`, 'success'); render(); }
     }
+    if (e.target.classList?.contains('auth-doc-input')) {
+      const key = e.target.dataset.docKey;
+      const f = e.target.files?.[0];
+      if (!f || (key !== 'fssaiDoc' && key !== 'idDoc')) return;
+      const err = validateUploadFile(f);
+      if (err) {
+        ui.auth.errors = { ...ui.auth.errors, [key]: err };
+        e.target.value = '';
+        render(); return;
+      }
+      if (ui.auth[key]?.previewUrl) URL.revokeObjectURL(ui.auth[key].previewUrl);
+      ui.auth[key] = {
+        name: f.name,
+        type: f.type,
+        size: f.size,
+        previewUrl: f.type.startsWith('image/') ? URL.createObjectURL(f) : '',
+      };
+      ui.auth.errors = { ...ui.auth.errors, [key]: '' };
+      showToast(`${f.name} attached`, 'success');
+      render();
+    }
+    if (e.target.id === 'job-proof-file') {
+      const f = e.target.files?.[0];
+      const proofRole = e.target.dataset.proofRole || ui.role;
+      const err = validateUploadFile(f);
+      if (err) { showToast(err, 'error'); e.target.value = ''; return; }
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (proofRole === 'KITCHEN') {
+          ui.kitchenFssaiPhoto = reader.result;
+          const k = activeKitchen();
+          if (k) k.fssaiCertUrl = reader.result;
+        } else {
+          ui.deliveryIdPhoto = reader.result;
+          const p = activePartner();
+          if (p) p.idProofUrl = reader.result;
+        }
+        save();
+        showToast(L().jobProofAttached + '!', 'success');
+        render();
+      };
+      reader.readAsDataURL(f);
+    }
+    if (e.target.id === 'kitchen-fssai-file') {
+      const f = e.target.files?.[0];
+      if (f) {
+        const err = validateUploadFile(f);
+        if (err) { showToast(err, 'error'); e.target.value = ''; return; }
+        const reader = new FileReader();
+        reader.onload = () => { ui.kitchenFssaiPhoto = reader.result; showToast(L().jobProofAttached + '!', 'success'); render(); };
+        reader.readAsDataURL(f);
+      }
+    }
     if (e.target.classList?.contains('handoff-file')) {
       const f = e.target.files?.[0];
       const o = data.orders.find((x) => x.id === e.target.dataset.orderId);
@@ -2733,10 +3804,6 @@
       save();
       showToast('Account & contact details updated!', 'success');
       render();
-    } else if (f.id === 'ai-chat-form') {
-      const msg = String(fd.get('prompt') || '').trim();
-      f.reset();
-      sendAiMessage(msg, ui.cart.length ? 'pairing' : 'concierge');
     } else if (f.id === 'order-chat-form') {
       const o = data.orders.find((x) => x.id === f.dataset.id);
       const txt = String(fd.get('msg') || '').trim();
@@ -2809,31 +3876,299 @@
       ui.modal = null; save(); showToast('Sealed & ready for pickup!', 'success'); render();
     } else if (f.id === 'kitchen-contract-form') {
       const exId = f.dataset.existing;
+      const existingKitchen = exId ? data.kitchens.find((x) => x.id === exId) : null;
+      if (!ui.kitchenFssaiPhoto && !existingKitchen?.fssaiCertUrl) {
+        showToast(L().jobProofMissing, 'error');
+        return;
+      }
+      const bankDetails = {
+        holder: String(fd.get('bankHolder') || '').trim(),
+        account: String(fd.get('bankAccount') || '').trim(),
+        ifsc: String(fd.get('bankIfsc') || '').trim(),
+      };
       if (exId) {
         const k = data.kitchens.find((x) => x.id === exId);
-        if (k) { k.contractSigned = true; k.onboarded = true; k.signedAt = dateStr(); k.signature = fd.get('signature'); k.hygieneId = fd.get('hygiene') || k.hygieneId; k.pickupAddress = fd.get('address') || k.pickupAddress; }
+        if (k) {
+          k.contractSigned = true; k.onboarded = true; k.signedAt = dateStr();
+          k.signature = fd.get('signature'); k.hygieneId = fd.get('hygiene') || k.hygieneId;
+          k.pickupAddress = fd.get('address') || k.pickupAddress;
+          k.bankDetails = bankDetails;
+          if (ui.kitchenFssaiPhoto) k.fssaiCertUrl = ui.kitchenFssaiPhoto;
+        }
       } else {
-        const nk = { id: 'kit_' + Date.now(), branchId: activeBranch()?.id, name: fd.get('name'), ownerName: fd.get('owner'), phoneOrId: fd.get('phone'), hygieneId: fd.get('hygiene'), pickupAddress: fd.get('address'), specialty: fd.get('specialty'), rating: 4.7, ratingCount: 1, eta: 26, busyMode: false, prepDelayMin: 0, onboarded: true, contractSigned: true, signedAt: dateStr(), signature: fd.get('signature'), img: './assets/tiffin.jpg', tags: ['Daily Tiffin'], menuItems: [{ id: 'm_' + Date.now(), name: fd.get('name') + ' Signature Thali', desc: 'Batch-traced fresh meal.', price: 160, isVeg: true, isVegan: false, isJain: true, available: true, prepMin: 20, stockCount: 20, category: 'Daily Tiffin', options: ['Standard'], batchTrace: { kitchenPrepTime: nowStr(), chefName: fd.get('owner'), sourcedFrom: 'Local Mandi Lot', tempCheck: '70°C (Passed)', fssaiBatchId: 'NV-NEW-01', sealLog: 'Contract verified' } }] };
+        const nk = { id: 'kit_' + Date.now(), branchId: activeBranch()?.id, name: fd.get('name'), ownerName: fd.get('owner'), phoneOrId: fd.get('phone'), hygieneId: fd.get('hygiene'), pickupAddress: fd.get('address'), specialty: fd.get('specialty'), bankDetails, fssaiCertUrl: ui.kitchenFssaiPhoto || null, rating: 4.7, ratingCount: 1, eta: 26, busyMode: false, prepDelayMin: 0, onboarded: true, contractSigned: true, signedAt: dateStr(), signature: fd.get('signature'), img: './assets/tiffin.jpg', tags: ['Daily Tiffin'], menuItems: [{ id: 'm_' + Date.now(), name: fd.get('name') + ' Signature Thali', desc: 'Batch-traced fresh meal.', price: 160, isVeg: true, isVegan: false, isJain: true, available: true, prepMin: 20, stockCount: 20, category: 'Daily Tiffin', options: ['Standard', 'No Onion/Garlic'], batchTrace: { kitchenPrepTime: nowStr(), chefName: fd.get('owner'), sourcedFrom: 'Local Mandi Lot', tempCheck: '70°C (Passed)', fssaiBatchId: 'NV-NEW-01', sealLog: 'Contract verified' } }] };
         data.kitchens.unshift(nk); data.activeKitchenId = nk.id;
       }
-      ui.newKitchenMode = false; ui.kitchenTab = 'ACTIVE_ORDERS'; save(); showToast('Kitchen Contract Verified!', 'success'); render();
+      ui.kitchenFssaiPhoto = null;
+      ui.newKitchenMode = false; ui.kitchenTab = 'ACTIVE_ORDERS'; save(); showToast('Kitchen KYC, Bank & Contract Verified!', 'success'); render();
     } else if (f.id === 'delivery-contract-form') {
-      const np = { id: 'dp_' + Date.now(), fullName: fd.get('fullName'), phoneOrId: fd.get('phone'), vehicleType: fd.get('vehicle'), licenseOrId: fd.get('license'), serviceArea: fd.get('area'), onboarded: true, contractSigned: true, signedAt: dateStr(), signature: fd.get('signature'), completedDeliveries: 0, earnings: 0, onTimeStreak: 0 };
+      if (!ui.deliveryIdPhoto) {
+        showToast(L().jobProofMissing, 'error');
+        return;
+      }
+      const np = { id: 'dp_' + Date.now(), fullName: fd.get('fullName'), phoneOrId: fd.get('phone'), vehicleType: fd.get('vehicle'), licenseOrId: fd.get('license'), serviceArea: fd.get('area'), idProofUrl: ui.deliveryIdPhoto, onboarded: true, contractSigned: true, signedAt: dateStr(), signature: fd.get('signature'), completedDeliveries: 0, earnings: 0, onTimeStreak: 0 };
       data.deliveryPartners.unshift(np); data.activePartnerId = np.id;
+      ui.deliveryIdPhoto = null;
       ui.newPartnerMode = false; ui.deliveryTab = 'PICKUPS'; save(); showToast('Partner Contract Verified!', 'success'); render();
-    } else if (f.id === 'gate-custom-login-form') {
-      const em = String(fd.get('email') || '').trim().toLowerCase();
-      if (em === OWNER_EMAIL) { data.ownerProfile.email = em; ui.role = 'OWNER'; }
-      else { data.customerProfile.email = em; ui.role = 'CUSTOMER'; S.update({ email: em }); }
-      ui.showLoginGate = false;
-      save(); showToast(`Signed in as ${em}`, 'success'); render();
+    } else if (f.id === 'auth-main-form') {
+      // Step 1: Validate Email & Password (plus Sign-Up fields), silently check private Owner login, then send Email OTP.
+      const a = ui.auth;
+      const mode = a.mode;
+      const email = String(fd.get('email') || a.email || '').trim().toLowerCase();
+      const password = String(fd.get('password') || '');
+      const confirmPassword = String(fd.get('confirmPassword') || '');
+      const clearPwInputs = () => {
+        const p1 = document.getElementById('auth-password');
+        const p2 = document.getElementById('auth-confirm-password');
+        if (p1) { p1.value = ''; p1.type = 'password'; }
+        if (p2) { p2.value = ''; p2.type = 'password'; }
+        a.showPassword = false;
+        a.showConfirmPassword = false;
+      };
+      const errs = {};
+
+      if (!S.validateEmail(email)) errs.email = 'Please enter a valid email address.';
+      if (mode === 'LOGIN') {
+        if (!password) errs.password = 'Enter your password.';
+      } else if (mode === 'SIGNUP') {
+        const pwCheck = evaluatePasswordStrength(password);
+        if (!pwCheck.valid) errs.password = 'Use 8+ chars including uppercase, lowercase, a digit, and a symbol.';
+        if (password !== confirmPassword) errs.confirmPassword = 'Passwords do not match.';
+        const phone = String(fd.get('phone') || '').replace(/\D/g, '');
+        if (!S.validatePhone10(phone)) errs.phone = 'Enter exactly 10 digits for the phone number.';
+        a.phone = phone;
+        if (a.role === 'CUSTOMER') {
+          const fullName = String(fd.get('fullName') || '').trim();
+          a.fullName = fullName;
+          if (fullName.length < 2) errs.fullName = 'Enter your full name.';
+        } else if (a.role === 'KITCHEN') {
+          const businessName = String(fd.get('businessName') || '').trim();
+          const ownerName = String(fd.get('ownerName') || '').trim();
+          const fssaiNumber = String(fd.get('fssaiNumber') || '').replace(/\D/g, '');
+          Object.assign(a, { businessName, ownerName, fssaiNumber });
+          if (businessName.length < 2) errs.businessName = 'Enter kitchen/business name.';
+          if (ownerName.length < 2) errs.ownerName = 'Enter owner name.';
+          if (!/^\d{14}$/.test(fssaiNumber)) errs.fssaiNumber = 'FSSAI license number must be exactly 14 digits.';
+          if (!a.fssaiDoc) errs.fssaiDoc = 'Upload your FSSAI license photo or PDF.';
+        } else if (a.role === 'DELIVERY') {
+          const fullName = String(fd.get('fullName') || '').trim();
+          const vehicleType = String(fd.get('vehicleType') || 'Bike');
+          const vehicleNumber = String(fd.get('vehicleNumber') || '').trim().toUpperCase();
+          Object.assign(a, { fullName, vehicleType, vehicleNumber });
+          if (fullName.length < 2) errs.fullName = 'Enter your full name.';
+          if (vehicleNumber.length < 4) errs.vehicleNumber = 'Enter a valid vehicle registration number.';
+          if (!a.idDoc) errs.idDoc = 'Upload your Identity / Driving License photo or PDF.';
+        }
+      }
+
+      a.email = email;
+      if (Object.keys(errs).length) {
+        a.errors = errs;
+        a.notice = { kind: 'error', text: 'Please fix the highlighted fields above.' };
+        render(); return;
+      }
+
+      a.errors = {};
+      a.notice = null;
+
+      const proceedToEmailOtp = () => {
+        a.otpSending = true;
+        render();
+        AuthService.sendEmailOtp(email)
+          .then((res) => {
+            a.otpSending = false;
+            a.otpSent = true;
+            a.otpToken = res.token || '';
+            a.otpInput = '';
+            a.step = 2;
+            a.notice = { kind: 'success', text: `6-digit OTP sent to ${email}. Enter it below to finish.` };
+            startOtpCooldown(res.resendAfterSec || 60);
+            render();
+          })
+          .catch((err) => {
+            a.otpSending = false;
+            a.notice = { kind: 'error', text: err.message || 'Could not send OTP to your email right now.' };
+            render();
+          });
+      };
+
+      if (mode === 'LOGIN') {
+        a.submitting = true;
+        render();
+        AuthService.tryOwnerLogin(email, password).then((ownerRes) => {
+          a.submitting = false;
+          if (ownerRes.matched) {
+            ui.ownerToken = ownerRes.data.token;
+            data.ownerProfile.email = ownerRes.data.email;
+            ui.authSession = { role: 'OWNER', email: ownerRes.data.email, name: ownerRes.data.name || 'Owner', verificationStatus: 'Verified' };
+            ui.role = 'OWNER';
+            ui.showLoginGate = false;
+            a._pendingPassword = '';
+            clearPwInputs();
+            showToast('Signed in successfully!', 'success');
+            render();
+            return;
+          }
+          if (ownerRes.rateLimited) {
+            a._pendingPassword = '';
+            a.notice = { kind: 'error', text: 'Too many sign-in attempts. Please wait 15 minutes.' };
+            clearPwInputs();
+            render();
+            return;
+          }
+          a._pendingPassword = password; // Hold strictly in JS memory for Step 2 verification.
+          clearPwInputs();
+          proceedToEmailOtp();
+        });
+        return;
+      }
+
+      if (mode === 'SIGNUP') {
+        a._pendingPassword = password;
+        clearPwInputs();
+      }
+      proceedToEmailOtp();
+    } else if (f.id === 'auth-otp-step-form') {
+      // Step 2: Verify the 6-digit email OTP, then complete login / signup / password reset.
+      const a = ui.auth;
+      const mode = a.mode;
+      const email = a.email;
+      const otp = String(fd.get('otp') || a.otpInput || '').replace(/\D/g, '');
+      const errs = {};
+      if (!/^\d{6}$/.test(otp)) errs.otp = 'Enter the 6-digit numeric OTP sent to your email.';
+      let finalPassword = a._pendingPassword || '';
+      if (mode === 'FORGOT') {
+        const np = String(fd.get('password') || '');
+        const cp = String(fd.get('confirmPassword') || '');
+        const pwCheck = evaluatePasswordStrength(np);
+        if (!pwCheck.valid) errs.password = 'Use 8+ chars including uppercase, lowercase, a digit, and a symbol.';
+        if (np !== cp) errs.confirmPassword = 'Passwords do not match.';
+        finalPassword = np;
+      }
+      if (!a.otpToken) errs.otp = 'Please tap Resend OTP to receive a fresh code.';
+      if (Object.keys(errs).length) {
+        a.errors = errs;
+        render(); return;
+      }
+
+      a.errors = {};
+      a.otpVerifying = true;
+      a.notice = null;
+      render();
+
+      AuthService.verifyEmailOtp(email, otp, a.otpToken)
+        .then(() => {
+          a.otpVerifying = false;
+          a.otpVerified = true;
+          a.submitting = true;
+          render();
+          const endpoint = mode === 'SIGNUP' ? '/api/auth/register' : mode === 'FORGOT' ? '/api/auth/reset-password' : '/api/auth/login';
+          const payload = {
+            role: a.role,
+            email,
+            otpToken: a.otpToken,
+            password: finalPassword,
+            ...(mode === 'SIGNUP' ? {
+              phone: a.phone,
+              fullName: a.role === 'KITCHEN' ? a.ownerName : a.fullName,
+              businessName: a.role === 'KITCHEN' ? a.businessName : undefined,
+              fssaiNumber: a.role === 'KITCHEN' ? a.fssaiNumber : undefined,
+              vehicleType: a.role === 'DELIVERY' ? a.vehicleType : undefined,
+              vehicleNumber: a.role === 'DELIVERY' ? a.vehicleNumber : undefined,
+              verificationStatus: a.role === 'CUSTOMER' ? 'Verified' : 'Pending Verification',
+              documentMeta: a.role === 'KITCHEN' ? (a.fssaiDoc ? { name: a.fssaiDoc.name, type: a.fssaiDoc.type, size: a.fssaiDoc.size } : null)
+                : a.role === 'DELIVERY' ? (a.idDoc ? { name: a.idDoc.name, type: a.idDoc.type, size: a.idDoc.size } : null)
+                  : null,
+            } : {}),
+          };
+          return AuthService.submitAuth(endpoint, payload);
+        })
+        .then((res) => {
+          a.submitting = false;
+          a._pendingPassword = '';
+          if (mode === 'FORGOT') {
+            ui.auth = createFreshAuthState();
+            ui.auth.notice = { kind: 'success', text: 'Password updated! Sign in with your new password.' };
+            render(); return;
+          }
+          const safeRole = res.role === 'OWNER' ? 'CUSTOMER' : (res.role || a.role);
+          const session = {
+            role: safeRole,
+            email,
+            name: res.name || (safeRole === 'KITCHEN' ? a.businessName : a.fullName),
+            verificationStatus: res.verificationStatus || (safeRole === 'CUSTOMER' ? 'Verified' : 'Pending Verification'),
+          };
+          saveAuthSession(session);
+          ui.authSession = session;
+          ui.role = session.role;
+          ui.showLoginGate = false;
+          ui.auth = createFreshAuthState();
+          S.update({ fullName: session.name || S.get().fullName, email, phone: a.phone || S.get().phone });
+          showToast(session.verificationStatus === 'Pending Verification' ? 'Submitted! Account is Pending Verification.' : 'Signed in successfully!', 'success');
+          render();
+        })
+        .catch((err) => {
+          a.otpVerifying = false;
+          a.submitting = false;
+          a.notice = { kind: 'error', text: err.message || 'Verification failed. Please try again.' };
+          render();
+        });
     } else if (f.id === 'settings-profile-form') {
-      const target = ui.role === 'OWNER' ? data.ownerProfile : data.customerProfile;
-      target.name = String(fd.get('name') || '').trim() || target.name;
-      target.brandName = String(fd.get('brandName') || '').trim();
-      target.email = String(fd.get('email') || '').trim().toLowerCase() || target.email;
-      target.phone = String(fd.get('phone') || '').trim() || target.phone;
-      save(); showToast('Profile settings saved!', 'success'); render();
+      const name = String(fd.get('name') || '').trim();
+      const brandName = String(fd.get('brandName') || '').trim();
+      const email = String(fd.get('email') || '').trim().toLowerCase();
+      const countryCode = String(fd.get('countryCode') || '+91');
+      const phone = String(fd.get('phone') || '').replace(/\D/g, '');
+      if (name.length < 2) { showToast('Enter your full name.', 'error'); return; }
+      if (!S.validateEmail(email)) { showToast('Enter a valid email address.', 'error'); return; }
+      if (!S.validatePhone10(phone)) { showToast('Enter a valid 10-digit phone number.', 'error'); return; }
+      const target = (ui.role === 'OWNER' && isVerifiedOwner()) ? data.ownerProfile : data.customerProfile;
+      target.name = name;
+      target.brandName = brandName;
+      target.email = email;
+      target.phone = phone;
+      S.update({ fullName: name, email, countryCode, phone });
+      save(); showToast('Profile & settings saved!', 'success'); render();
+    } else if (f.id === 'settings-change-pw-form') {
+      const currentPassword = String(fd.get('currentPassword') || '');
+      const newPassword = String(fd.get('newPassword') || '');
+      const confirmPassword = String(fd.get('confirmPassword') || '');
+      if (!currentPassword) { ui.pwChangeNotice = { kind: 'error', text: 'Enter your current password.' }; render(); return; }
+      if (!evaluatePasswordStrength(newPassword).valid) { ui.pwChangeNotice = { kind: 'error', text: 'New password needs 8+ chars with upper, lower, digit, and symbol.' }; render(); return; }
+      if (newPassword !== confirmPassword) { ui.pwChangeNotice = { kind: 'error', text: 'New passwords do not match.' }; render(); return; }
+      const email = S.get().email || ui.authSession?.email || '';
+      ui.pwChangeNotice = { kind: 'info', text: 'Updating password...' };
+      render();
+      AuthService.submitAuth('/api/auth/change-password', { email, currentPassword, newPassword })
+        .then(() => {
+          ui.pwChangeNotice = { kind: 'success', text: 'Password updated successfully!' };
+          showToast('Password updated!', 'success');
+          render();
+        })
+        .catch((err) => {
+          ui.pwChangeNotice = { kind: 'error', text: err.message || 'Password change endpoint is not connected yet. Use Forgot Password OTP reset below.' };
+          render();
+        });
+    } else if (f.id === 'settings-reset-pw-form') {
+      const email = String(fd.get('email') || ui.pwResetEmail || '').trim().toLowerCase();
+      const otp = String(fd.get('otp') || '').replace(/\D/g, '');
+      const newPassword = String(fd.get('newPassword') || '');
+      const confirmPassword = String(fd.get('confirmPassword') || '');
+      if (!/^\d{6}$/.test(otp)) { ui.pwResetNotice = { kind: 'error', text: 'Enter the 6-digit OTP sent to your email.' }; render(); return; }
+      if (!evaluatePasswordStrength(newPassword).valid) { ui.pwResetNotice = { kind: 'error', text: 'Use 8+ chars with upper, lower, digit, and symbol.' }; render(); return; }
+      if (newPassword !== confirmPassword) { ui.pwResetNotice = { kind: 'error', text: 'Passwords do not match.' }; render(); return; }
+      AuthService.verifyEmailOtp(email, otp, ui.pwResetOtpToken)
+        .then(() => AuthService.submitAuth('/api/auth/reset-password', { email, otpToken: ui.pwResetOtpToken, password: newPassword }))
+        .then(() => {
+          ui.pwResetOpen = false; ui.pwResetOtpSent = false; ui.pwResetOtpToken = '';
+          ui.pwChangeNotice = { kind: 'success', text: 'Password reset via Email OTP!' };
+          showToast('Password reset!', 'success');
+          render();
+        })
+        .catch((err) => {
+          ui.pwResetNotice = { kind: 'error', text: err.message || 'Could not reset password.' };
+          render();
+        });
     } else if (f.id === 'settings-address-form') {
       const addrObj = {
         id: ui.selectedAddressId || ('addr_' + Date.now()),
@@ -2848,15 +4183,6 @@
       else data.addresses.unshift(addrObj);
       ui.selectedAddressId = addrObj.id;
       save(); showToast('Default address updated!', 'success'); render();
-    } else if (f.id === 'settings-password-form') {
-      const np = String(fd.get('newPass') || '');
-      const cp = String(fd.get('confirmPass') || '');
-      if (np.length < 6) { showToast('Password must be at least 6 characters.', 'error'); return; }
-      if (np !== cp) { showToast('Passwords do not match.', 'error'); return; }
-      hashDemoPassword(np).then((digest) => {
-        data.demoPasswordHash = digest;
-        save(); showToast('Demo password updated securely!', 'success'); render();
-      });
     }
   });
 

@@ -2,8 +2,6 @@ package com.example.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.ai.AiChatMessage
-import com.example.ai.ProgyAiAssistant
 import com.example.data.*
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
@@ -168,15 +166,6 @@ class ProgyViewModel(
   private val _busy = MutableStateFlow(false)
   val busy: StateFlow<Boolean> = _busy.asStateFlow()
 
-  // Gemini AI Food Assistant (remembers budget & dietary pref in Firestore)
-  private val aiAssistant = ProgyAiAssistant()
-  private val _aiMessages = MutableStateFlow<List<AiChatMessage>>(emptyList())
-  val aiMessages: StateFlow<List<AiChatMessage>> = _aiMessages.asStateFlow()
-  private val _aiLoading = MutableStateFlow(false)
-  val aiLoading: StateFlow<Boolean> = _aiLoading.asStateFlow()
-  private val _aiError = MutableStateFlow<String?>(null)
-  val aiError: StateFlow<String?> = _aiError.asStateFlow()
-
   fun updateBudgetAndDiet(budget: Int?, diet: String?) = runAction("Preferences saved!") {
     repo.updateBudgetAndDiet(budget, diet)
   }
@@ -261,100 +250,6 @@ class ProgyViewModel(
       _localMultiBranchOverride.value = config.multiBranchEnabled
       repo.saveAppConfig(config)
     }
-
-  fun clearConciergeChat() {
-    _aiMessages.value = emptyList()
-    _aiError.value = null
-  }
-
-  private fun currentTimeOfDayLabel(): String {
-    val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-    return when (hour) {
-      in 5..10 -> "Morning / Breakfast ($hour:00)"
-      in 11..15 -> "Midday / Lunch ($hour:00)"
-      in 16..18 -> "Evening / Snacks ($hour:00)"
-      in 19..22 -> "Dinner ($hour:00)"
-      else -> "Late Night ($hour:00)"
-    }
-  }
-
-  fun askProgyAi(
-    userMessage: String,
-    profile: UserProfile,
-    languageCode: String,
-    dispatchMode: String,
-    areaLabel: String,
-    kitchen: KitchenDoc?,
-    menuItems: List<MenuItemDoc>,
-    multiBranchEnabled: Boolean = false,
-    activeBranch: BranchDoc? = null,
-    onOpenCheckout: () -> Unit,
-  ) {
-    val clean = userMessage.trim()
-    if (clean.isEmpty()) return
-    _aiError.value = null
-    val updatedHistory = _aiMessages.value + AiChatMessage(fromUser = true, text = clean)
-    _aiMessages.value = updatedHistory
-    _aiLoading.value = true
-
-    val otherBranchesSummary = branches.value.filter { it.active }.joinToString("; ") {
-      "${it.name} (${it.code}, ${it.area}, ${it.city}, hours: ${it.openHours})"
-    }
-
-    viewModelScope.launch {
-      val res = aiAssistant.ask(
-        userMessage = clean,
-        rememberedBudget = profile.preferredBudget?.toInt(),
-        dietaryPref = profile.dietaryPref ?: "Any",
-        languageCode = languageCode,
-        timeOfDayLabel = currentTimeOfDayLabel(),
-        dispatchMode = dispatchMode,
-        areaLabel = areaLabel,
-        kitchenName = kitchen?.name ?: "No active kitchen yet",
-        menuItems = menuItems,
-        cartEntries = _cart.value,
-        recentHistory = updatedHistory,
-        multiBranchEnabled = multiBranchEnabled,
-        branchName = activeBranch?.let { "${it.name} (${it.code})" }.orEmpty(),
-        branchArea = activeBranch?.let { "${it.area}, ${it.city} • ${it.openHours}" }.orEmpty(),
-        otherBranchesSummary = otherBranchesSummary,
-      )
-      _aiLoading.value = false
-      res.onSuccess { reply ->
-        if (reply.updatedBudget != null || reply.updatedDietaryPref != null) {
-          repo.updateBudgetAndDiet(reply.updatedBudget, reply.updatedDietaryPref)
-        }
-        val summaryParts = mutableListOf<String>()
-        if (reply.updatedBudget != null) summaryParts.add("Saved budget: ₹${reply.updatedBudget}")
-        if (reply.updatedDietaryPref != null) summaryParts.add("Diet: ${reply.updatedDietaryPref}")
-        if (reply.clearCart) {
-          clearCart()
-          summaryParts.add("Cart cleared")
-        }
-        if (kitchen != null && reply.addToCartActions.isNotEmpty()) {
-          val addedNames = mutableListOf<String>()
-          reply.addToCartActions.forEach { act ->
-            val dish = menuItems.firstOrNull { it.id == act.itemId && it.available } ?: return@forEach
-            repeat(act.quantity) { addToCart(dish, kitchen) }
-            addedNames.add("${dish.name} x${act.quantity}")
-          }
-          if (addedNames.isNotEmpty()) summaryParts.add("Added: ${addedNames.joinToString(", ")}")
-        }
-        val recItems = reply.recommendedItemIds.mapNotNull { id ->
-          menuItems.firstOrNull { it.id == id && it.available }
-        }
-        _aiMessages.value = _aiMessages.value + AiChatMessage(
-          fromUser = false,
-          text = reply.replyText,
-          recommendedItems = recItems,
-          actionSummary = summaryParts.takeIf { it.isNotEmpty() }?.joinToString(" • "),
-        )
-        if (reply.openCheckout && _cart.value.isNotEmpty()) onOpenCheckout()
-      }.onFailure { err ->
-        _aiError.value = err.localizedMessage ?: "Progy AI could not respond."
-      }
-    }
-  }
 
   fun todayLabel(): String = repo.todayDateLabel()
 

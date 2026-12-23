@@ -108,9 +108,6 @@ fun CustomerDashboard(
     }
   }
 
-  val aiMessages by vm.aiMessages.collectAsStateWithLifecycle()
-  val aiLoading by vm.aiLoading.collectAsStateWithLifecycle()
-  val aiError by vm.aiError.collectAsStateWithLifecycle()
 
   // Trigger real local notification whenever an order status advances or refund resolves
   val lastStatuses = remember { mutableStateMapOf<String, String>() }
@@ -151,7 +148,6 @@ fun CustomerDashboard(
   var dispatchMode by remember { mutableStateOf("ON_DEMAND") } // ON_DEMAND | SCHEDULED_LUNCH
   var scheduledSlot by remember { mutableStateOf(ProgyContracts.scheduledLunchSlots.first()) }
   var showCartSheet by remember { mutableStateOf(false) }
-  var showAiSheet by remember { mutableStateOf(false) }
   var showAddressDialog by remember { mutableStateOf(false) }
   var ratingOrder by remember { mutableStateOf<OrderDoc?>(null) }
   var disputeOrder by remember { mutableStateOf<OrderDoc?>(null) }
@@ -357,39 +353,6 @@ fun CustomerDashboard(
                     }
                   }
                 }
-              }
-            }
-          }
-
-          // Ask Gemini AI Concierge Card (Isolated Discovery Layer)
-          item {
-            Surface(
-              shape = RoundedCornerShape(16.dp),
-              color = Saffron50,
-              border = BorderStroke(1.5.dp, Saffron500),
-              onClick = { showAiSheet = true },
-              modifier = Modifier.fillMaxWidth().testTag("open_gemini_ai_card"),
-            ) {
-              Row(
-                modifier = Modifier.padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-              ) {
-                Box(
-                  modifier = Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(Saffron600),
-                  contentAlignment = Alignment.Center,
-                ) {
-                  Icon(Icons.Filled.AutoAwesome, contentDescription = "Gemini AI", tint = PureWhite)
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                  Text(s.askConciergeTitle, style = MaterialTheme.typography.titleMedium, color = Saffron700, fontWeight = FontWeight.Bold)
-                  Text(
-                    profile.preferredBudget?.let { "Saved budget: ₹$it • ${s.askConciergeHint}" } ?: s.askConciergeHint,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Slate700,
-                  )
-                }
-                Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = Saffron700)
               }
             }
           }
@@ -721,41 +684,6 @@ fun CustomerDashboard(
         vm.submitRating(ord, kitchen, f, s, sp, c) { ratingOrder = null }
       },
     )
-  }
-
-  if (showAiSheet) {
-    ModalBottomSheet(onDismissRequest = { showAiSheet = false }, containerColor = PureWhite) {
-      AiFoodAssistantSheet(
-        profile = profile,
-        kitchen = nearestResult?.kitchen,
-        dispatchModeLabel = if (dispatchMode == "SCHEDULED_LUNCH") "Lunch • $scheduledSlot" else "On-Demand Foil ≤3.5km",
-        messages = aiMessages,
-        loading = aiLoading,
-        errorText = aiError,
-        onSend = { text ->
-          vm.askProgyAi(
-            userMessage = text,
-            profile = profile,
-            languageCode = lang.code,
-            dispatchMode = if (dispatchMode == "SCHEDULED_LUNCH") "SCHEDULED_LUNCH ($scheduledSlot, thermal bag)" else "ON_DEMAND (food-grade foil wrap, ≤${appConfig.onDemandMaxKm} km zone)",
-            areaLabel = activeAddress?.area ?: nearestResult?.kitchen?.area ?: "Odisha / Eastern India",
-            kitchen = nearestResult?.kitchen,
-            menuItems = menuItems,
-            multiBranchEnabled = multiBranchEnabled,
-            activeBranch = activeBranch,
-          ) {
-            showAiSheet = false
-            showCartSheet = true
-          }
-        },
-        onAddItem = { dish ->
-          nearestResult?.kitchen?.let { vm.addToCart(dish, it) }
-        },
-        onSaveQuickBudget = { b -> vm.updateBudgetAndDiet(b, null) },
-        onClearChat = { vm.clearConciergeChat() },
-        onDismiss = { showAiSheet = false },
-      )
-    }
   }
 
   disputeOrder?.let { ord ->

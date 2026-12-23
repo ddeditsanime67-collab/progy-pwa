@@ -157,12 +157,6 @@ class ProgyStrings(val lang: AppLanguage) {
   val tabTrack: String get() = m("Track", "ଟ୍ରାକ୍", "ट्रैक", "ట్రాక్", "ট্র্যাক")
   val tabAccount: String get() = m("Account", "ଆକାଉଣ୍ଟ", "खाता", "ఖాతా", "অ্যাকাউন্ট")
   val autoNearestBadge: String get() = t("AUTO NEAREST KITCHEN", "ନିକଟତମ ରୋଷେଇ ଘର")
-  val askConciergeTitle: String get() = t("Ask Progy AI Concierge (Gemini)", "ପ୍ରୋଗି AI କନସିୟର୍ଜ (ଜେମିନି)")
-  val askConciergeHint: String
-    get() = t(
-      "Personalized picks by time, budget & taste — isolated from orders.",
-      "ସମୟ, ବଜେଟ୍ ଓ ସ୍ୱାଦ ଅନୁସାରେ ଖାଦ୍ୟ ପରାମର୍ଶ — ଅର୍ଡର ଠାରୁ ଅଲଗା।",
-    )
   val searchPlaceholder: String get() = t("Search biryani, tiffin, curry…", "ବିରିୟାନୀ, ଟିଫିନ୍, ତରକାରୀ ଖୋଜନ୍ତୁ…")
   val filterAll: String get() = t("All", "ସବୁ")
   val filterVeg: String get() = t("Pure Veg", "ଶୁଦ୍ଧ ଶାକାହାରୀ")

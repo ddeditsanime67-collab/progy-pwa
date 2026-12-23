@@ -1,8 +1,9 @@
-const CACHE_NAME = 'progy-pwa-v2';
+const CACHE_NAME = 'progy-pwa-v3';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
+  './settings-store.js',
   './app.js',
   './manifest.webmanifest',
   './assets/logo.jpg',
@@ -28,19 +29,30 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+// Stale-while-revalidate for static assets & menu shell; skip API calls & APK downloads.
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
-  if (event.request.url.toLowerCase().endsWith('.apk')) return;
+  const url = event.request.url.toLowerCase();
+  if (url.includes('/api/') || url.endsWith('.apk')) return;
+
   event.respondWith(
-    caches.match(event.request).then((cached) =>
-      cached ||
-      fetch(event.request)
+    caches.open(CACHE_NAME).then(async (cache) => {
+      const cached = await cache.match(event.request);
+      const networkFetch = fetch(event.request)
         .then((response) => {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+          if (response && response.ok) {
+            cache.put(event.request, response.clone());
+          }
           return response;
         })
-        .catch(() => caches.match('./index.html'))
-    )
+        .catch(() => null);
+
+      if (cached) {
+        event.waitUntil(networkFetch);
+        return cached;
+      }
+      const live = await networkFetch;
+      return live || caches.match('./index.html');
+    })
   );
 });

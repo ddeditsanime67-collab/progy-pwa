@@ -270,7 +270,7 @@ fun SettingsBoardScreen(
               Icon(Icons.Filled.AccountTree, contentDescription = null, tint = Saffron600)
               Column {
                 Text("Multi-Branch System", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Slate900)
-                Text("Manage & switch kitchens, daily menus, and Gemini AI per branch", style = MaterialTheme.typography.bodySmall, color = Slate500)
+                Text("Manage & switch kitchens and daily menus per branch", style = MaterialTheme.typography.bodySmall, color = Slate500)
               }
             }
             Switch(
