@@ -578,3 +578,227 @@ test('branches and appConfig/global are owner-managed and readable by signed-in 
   await assertSucceeds(ownerDb.doc('branches/br_patia').delete());
 });
 
+test('security hardening blocks email spoofing, self-approved FSSAI, fake earnings, total tampering, bulk rating overwrite, and inflated penalties', async () => {
+  const now = pastDate();
+  const spoofDb = testEnv.authenticatedContext('spoof1', {
+    email: 'real@example.com',
+    email_verified: true,
+  }).firestore();
+  await assertFails(
+    spoofDb.doc('users/spoof1').set({
+      userId: 'spoof1',
+      email: 'someoneelse@example.com',
+      displayName: 'Spoofer',
+      phone: '9876543210',
+      role: 'CUSTOMER',
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Kitchen cannot self-approve FSSAI or seed fake ratingCount
+  const kitDb = testEnv.authenticatedContext('kitchen1', {
+    email: 'kitchen1@example.com',
+    email_verified: true,
+  }).firestore();
+  await assertFails(
+    kitDb.doc('kitchens/k_cheat').set({
+      ownerUid: 'kitchen1',
+      name: 'Cheat Kitchen',
+      ownerName: 'Chef Cheat',
+      phone: '9811122233',
+      hygieneId: 'FSSAI-999999',
+      pickupAddress: '10 Main Road',
+      area: 'Patia',
+      pinCode: '751024',
+      latitude: 20.35,
+      longitude: 85.82,
+      specialty: 'Meals',
+      contractSigned: true,
+      signature: 'Chef Cheat',
+      rating: 5.0,
+      ratingCount: 500,
+      etaMinutes: 20,
+      active: true,
+      fssaiVerifiedStatus: 'VERIFIED',
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Delivery partner cannot create with pre-loaded earnings or inflate earnings arbitrarily
+  const driverDb = testEnv.authenticatedContext('driver1', {
+    email: 'driver1@example.com',
+    email_verified: true,
+  }).firestore();
+  await assertFails(
+    driverDb.doc('deliveryPartners/driver1').set({
+      userId: 'driver1',
+      fullName: 'Rohan Rider',
+      phone: '9822233344',
+      vehicleType: 'Bike',
+      licenseId: 'DL-001',
+      serviceArea: 'Patia',
+      pinCode: '751024',
+      contractSigned: true,
+      signature: 'Rohan Rider',
+      completedDeliveries: 0,
+      earnings: 9999,
+      onTimeStreak: 0,
+      active: true,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    driverDb.doc('deliveryPartners/driver1').set({
+      userId: 'driver1',
+      fullName: 'Rohan Rider',
+      phone: '9822233344',
+      vehicleType: 'Bike',
+      licenseId: 'DL-001',
+      serviceArea: 'Patia',
+      pinCode: '751024',
+      contractSigned: true,
+      signature: 'Rohan Rider',
+      completedDeliveries: 0,
+      earnings: 0,
+      onTimeStreak: 0,
+      active: true,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    driverDb.doc('deliveryPartners/driver1').update({
+      completedDeliveries: 100,
+      earnings: 500000,
+      onTimeStreak: 100,
+      updatedAt: pastDate(),
+    })
+  );
+  await assertSucceeds(
+    driverDb.doc('deliveryPartners/driver1').update({
+      completedDeliveries: 1,
+      earnings: 45,
+      onTimeStreak: 1,
+      updatedAt: pastDate(),
+    })
+  );
+
+  // Customer cannot tamper order total or overwrite kitchen ratingCount in bulk
+  const custDb = testEnv.authenticatedContext('cust1', {
+    email: 'cust1@example.com',
+    email_verified: true,
+  }).firestore();
+  await assertFails(
+    custDb.doc('orders/o_tamper').set({
+      customerUid: 'cust1',
+      customerName: 'Aarav Sharma',
+      customerPhone: '9876543210',
+      kitchenId: 'k1',
+      kitchenName: 'Progy Indiranagar Kitchen',
+      kitchenOwnerUid: 'kitchen1',
+      itemNames: ['Veg Biryani x1'],
+      itemsCount: 1,
+      subtotal: 220,
+      deliveryFee: 29,
+      gst: 11,
+      total: 1,
+      paymentMethod: 'UPI',
+      pickupAddress: '12 100 Feet Road, Indiranagar',
+      dropOffAddress: '42 12th Main, Indiranagar',
+      dropOffPinCode: '560038',
+      dropOffLat: 12.972,
+      dropOffLng: 77.64,
+      distanceKm: 0.4,
+      status: 'PLACED',
+      tamperSealCode: 'PENDING',
+      sealVerified: false,
+      batchId: 'BATCH-101',
+      tempCheck: 'Pending check',
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    custDb.doc('kitchens/k1').update({
+      rating: 1.0,
+      ratingCount: 9999,
+      updatedAt: pastDate(),
+    })
+  );
+  await assertSucceeds(
+    custDb.doc('kitchens/k1').update({
+      rating: 4.5,
+      ratingCount: 11,
+      updatedAt: pastDate(),
+    })
+  );
+
+  // Dispute penalty cannot exceed 50% of order total
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().doc('orders/o_deliv_sec').set({
+      customerUid: 'cust1',
+      customerName: 'Aarav Sharma',
+      customerPhone: '9876543210',
+      kitchenId: 'k1',
+      kitchenName: 'Progy Indiranagar Kitchen',
+      kitchenOwnerUid: 'kitchen1',
+      itemNames: ['Veg Biryani x1'],
+      itemsCount: 1,
+      subtotal: 200,
+      deliveryFee: 0,
+      gst: 10,
+      total: 210,
+      paymentMethod: 'UPI',
+      pickupAddress: '12 100 Feet Road, Indiranagar',
+      dropOffAddress: '42 12th Main, Indiranagar',
+      dropOffPinCode: '560038',
+      dropOffLat: 12.972,
+      dropOffLng: 77.64,
+      distanceKm: 0.4,
+      status: 'DELIVERED',
+      tamperSealCode: 'SEAL-7777',
+      sealVerified: true,
+      batchId: 'BATCH-101',
+      tempCheck: '74C',
+      createdAt: now,
+      updatedAt: now,
+    });
+  });
+  await assertFails(
+    custDb.doc('disputes/d_cheat').set({
+      orderId: 'o_deliv_sec',
+      customerUid: 'cust1',
+      kitchenId: 'k1',
+      kitchenOwnerUid: 'kitchen1',
+      reason: 'Spilled Food',
+      proofImageBase64: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAA',
+      unconsumedConfirmed: true,
+      status: 'PENDING',
+      penaltyAmount: 2000,
+      resolutionNote: 'Pending',
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    custDb.doc('disputes/d_valid').set({
+      orderId: 'o_deliv_sec',
+      customerUid: 'cust1',
+      kitchenId: 'k1',
+      kitchenOwnerUid: 'kitchen1',
+      reason: 'Spilled Food',
+      proofImageBase64: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAA',
+      unconsumedConfirmed: true,
+      status: 'PENDING',
+      penaltyAmount: 105,
+      resolutionNote: 'Pending',
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+});
+
+

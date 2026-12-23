@@ -511,6 +511,7 @@
     ui.auth = createFreshAuthState();
     ui.role = 'CUSTOMER';
     ui.showLoginGate = true;
+    try { AuthService.fbSignOut(); } catch {}
   }
 
   function createFreshAuthState() {
@@ -538,6 +539,7 @@
       otpVerified: false,
       otpResendSec: 0,
       submitting: false,
+      showResendVerify: false,
       fssaiDoc: null, // { name, type, size, previewUrl }
       idDoc: null,
       errors: {},
@@ -652,12 +654,123 @@
     return null;
   }
 
+  let _fbAuthInstance = null;
+  let _fbInitAttempted = false;
+  function mapFirebaseAuthError(err) {
+    const code = err?.code || '';
+    if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+      return 'Incorrect email or password. Please check and try again.';
+    }
+    if (code === 'auth/email-already-in-use') {
+      return 'An account with this email already exists. Please Sign In instead.';
+    }
+    if (code === 'auth/weak-password') {
+      return 'Password is too weak. Use at least 8 characters with uppercase, lowercase, a digit, and a symbol.';
+    }
+    if (code === 'auth/invalid-email') {
+      return 'Please enter a valid email address.';
+    }
+    if (code === 'auth/too-many-requests') {
+      return 'Too many attempts. Please wait a few minutes and try again.';
+    }
+    if (code === 'auth/network-request-failed') {
+      return 'Network error. Check your internet connection and try again.';
+    }
+    if (code === 'auth/requires-recent-login') {
+      return 'Please sign out and sign back in before changing your password.';
+    }
+    return err?.message || 'Authentication failed. Please try again.';
+  }
+
   /**
    * Backend Auth Service Hooks
-   * TODO: Connect these methods to your production auth API / Firebase Auth / object storage.
+   * Uses Firebase Auth (compat SDK) automatically when web-pwa/firebase-config.js is present.
+   * Falls back cleanly to /api/otp + /api/owner-auth when unconfigured.
    * Never hardcode OTPs, passwords, or API keys in client code.
    */
   const AuthService = {
+    getFirebaseAuth() {
+      if (_fbAuthInstance) return _fbAuthInstance;
+      if (_fbInitAttempted) return null;
+      const cfgObj = typeof window !== 'undefined' ? window.PROGY_FIREBASE_CONFIG : null;
+      if (!cfgObj || !cfgObj.apiKey || typeof window.firebase === 'undefined' || !window.firebase.auth) {
+        return null;
+      }
+      _fbInitAttempted = true;
+      try {
+        if (!window.firebase.apps || window.firebase.apps.length === 0) {
+          window.firebase.initializeApp(cfgObj);
+        }
+        _fbAuthInstance = window.firebase.auth();
+        return _fbAuthInstance;
+      } catch (err) {
+        console.warn('[PROGY_FIREBASE_INIT]', err?.message || err);
+        return null;
+      }
+    },
+    isFirebaseActive() {
+      return Boolean(this.getFirebaseAuth());
+    },
+    async fbSignIn(email, password) {
+      const auth = this.getFirebaseAuth();
+      if (!auth) throw new Error('Firebase Auth is not configured.');
+      try {
+        const cred = await auth.signInWithEmailAndPassword(email, password);
+        return { user: cred.user, verified: Boolean(cred.user?.emailVerified) };
+      } catch (err) {
+        throw new Error(mapFirebaseAuthError(err));
+      }
+    },
+    async fbSignUp(email, password, displayName) {
+      const auth = this.getFirebaseAuth();
+      if (!auth) throw new Error('Firebase Auth is not configured.');
+      try {
+        const cred = await auth.createUserWithEmailAndPassword(email, password);
+        if (displayName && cred.user?.updateProfile) {
+          await cred.user.updateProfile({ displayName }).catch(() => {});
+        }
+        if (cred.user?.sendEmailVerification) {
+          await cred.user.sendEmailVerification();
+        }
+        return { user: cred.user };
+      } catch (err) {
+        throw new Error(mapFirebaseAuthError(err));
+      }
+    },
+    async fbResendVerification() {
+      const auth = this.getFirebaseAuth();
+      if (!auth || !auth.currentUser) throw new Error('Please sign in first to resend the verification email.');
+      try {
+        await auth.currentUser.sendEmailVerification();
+      } catch (err) {
+        throw new Error(mapFirebaseAuthError(err));
+      }
+    },
+    async fbSendReset(email) {
+      const auth = this.getFirebaseAuth();
+      if (!auth) throw new Error('Firebase Auth is not configured.');
+      try {
+        await auth.sendPasswordResetEmail(email);
+      } catch (err) {
+        throw new Error(mapFirebaseAuthError(err));
+      }
+    },
+    async fbChangePassword(currentPassword, newPassword) {
+      const auth = this.getFirebaseAuth();
+      const user = auth?.currentUser;
+      if (!user || !user.email) throw new Error('No active Firebase session.');
+      try {
+        const cred = window.firebase.auth.EmailAuthProvider.credential(user.email, currentPassword);
+        await user.reauthenticateWithCredential(cred);
+        await user.updatePassword(newPassword);
+      } catch (err) {
+        throw new Error(mapFirebaseAuthError(err));
+      }
+    },
+    async fbSignOut() {
+      const auth = this.getFirebaseAuth();
+      if (auth) await auth.signOut().catch(() => {});
+    },
     async sendEmailOtp(email) {
       const resp = await fetch('/api/otp', {
         method: 'POST',
@@ -702,11 +815,6 @@
       }
     },
     async submitAuth(endpoint, payload) {
-      // TODO: Implement server-side handlers (bcrypt/scrypt hashing + signed HttpOnly cookie / Bearer token):
-      //   - POST /api/auth/login
-      //   - POST /api/auth/register (creates account with verificationStatus: 'Pending Verification' for Kitchen/Delivery)
-      //   - POST /api/auth/reset-password
-      //   - STORAGE_UPLOAD_ENDPOINT for multipart FSSAI & ID document uploads
       const resp = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -2078,6 +2186,7 @@
     const isSignup = a.mode === 'SIGNUP';
     const isForgot = a.mode === 'FORGOT';
     const isStep2 = a.step === 2;
+    const fbActive = AuthService.isFirebaseActive();
     const otpDisabled = a.otpSending || a.otpResendSec > 0;
     const otpBtnText = a.otpSending
       ? 'Sending...'
@@ -2108,14 +2217,23 @@
             <button type="button" class="seg-btn ${st.language === 'hi' ? 'active' : ''}" data-act="set-contract-lang" data-lang="hi">हिन्दी</button>
           </div>
 
-          <div class="row-between" style="align-items:center;">
-            <div class="auth-step-indicator">
-              <span class="auth-step-dot ${isStep2 ? 'done' : 'active'}"></span>
-              <span class="auth-step-dot ${isStep2 ? 'active' : ''}"></span>
-              <span>${isStep2 ? 'Step 2 / 2 • Email OTP' : 'Step 1 / 2'}</span>
+          ${fbActive ? `
+            <div class="row-between" style="align-items:center;">
+              <div class="auth-step-indicator">
+                <span class="auth-step-dot active"></span>
+                <span>Secured by Firebase Auth</span>
+              </div>
             </div>
-            ${isStep2 ? `<button type="button" class="link-btn" data-act="auth-step-back">← ${esc(lb.backToLogin)}</button>` : ''}
-          </div>
+          ` : `
+            <div class="row-between" style="align-items:center;">
+              <div class="auth-step-indicator">
+                <span class="auth-step-dot ${isStep2 ? 'done' : 'active'}"></span>
+                <span class="auth-step-dot ${isStep2 ? 'active' : ''}"></span>
+                <span>${isStep2 ? 'Step 2 / 2 • Email OTP' : 'Step 1 / 2'}</span>
+              </div>
+              ${isStep2 ? `<button type="button" class="link-btn" data-act="auth-step-back">← ${esc(lb.backToLogin)}</button>` : ''}
+            </div>
+          `}
 
           ${!isStep2 && !isForgot ? `
             <div class="auth-mode-tabs" style="grid-template-columns:1fr 1fr;" role="tablist" aria-label="Authentication Mode">
@@ -2136,7 +2254,12 @@
             </div>
           ` : ''}
 
-          ${a.notice ? `<div class="auth-notice ${esc(a.notice.kind || 'info')}">${esc(a.notice.text)}</div>` : ''}
+          ${a.notice ? `
+            <div class="auth-notice ${esc(a.notice.kind || 'info')}">
+              <div>${esc(a.notice.text)}</div>
+              ${a.showResendVerify ? `<button type="button" class="pill-btn" style="margin-top:8px;" data-act="fb-resend-verify" ${a.otpSending ? 'disabled' : ''}>${a.otpSending ? 'Sending...' : 'Resend Verification Email'}</button>` : ''}
+            </div>
+          ` : ''}
 
           ${isStep2 ? `
             <form class="stack" id="auth-otp-step-form" novalidate>
@@ -2243,13 +2366,13 @@
 
               ${!isSignup && !isForgot ? `
                 <div class="row-between" style="margin-top:-6px;">
-                  <span class="small muted">OTP is sent to your email next.</span>
+                  <span class="small muted">${fbActive ? 'Verified email required.' : 'OTP is sent to your email next.'}</span>
                   <button type="button" class="link-btn" data-act="auth-mode" data-mode="FORGOT">${esc(lb.forgotPassword)}</button>
                 </div>
               ` : ''}
 
               <button type="submit" class="btn emerald full" style="min-height:48px;font-size:15px;" ${a.submitting || a.otpSending ? 'disabled' : ''}>
-                ${a.submitting || a.otpSending ? 'Please wait...' : (isForgot ? esc(lb.sendResetOtp) : esc(lb.continueSendOtp))}
+                ${a.submitting || a.otpSending ? 'Please wait...' : (fbActive ? (isForgot ? 'Send Password Reset Link' : isSignup ? 'Create Account & Verify Email' : esc(lb.signIn)) : (isForgot ? esc(lb.sendResetOtp) : esc(lb.continueSendOtp)))}
               </button>
 
               ${isForgot ? `
@@ -2627,7 +2750,7 @@
                   <div class="otp-verify-row">
                     <input class="input" id="set-reset-email" name="email" type="email" value="${esc(ui.pwResetEmail || displayEmail)}" placeholder="name@domain.com" required />
                     <button type="button" id="set-reset-send-btn" class="btn slate" data-act="pw-reset-send-otp" ${ui.pwResetOtpSending || ui.pwResetResendSec > 0 ? 'disabled' : ''}>
-                      ${ui.pwResetOtpSending ? 'Sending...' : ui.pwResetResendSec > 0 ? `Resend (${ui.pwResetResendSec}s)` : esc(lb.sendResetOtp)}
+                      ${ui.pwResetOtpSending ? 'Sending...' : ui.pwResetResendSec > 0 ? `Resend (${ui.pwResetResendSec}s)` : (AuthService.isFirebaseActive() ? 'Send Reset Link' : esc(lb.sendResetOtp))}
                     </button>
                   </div>
                   ${ui.pwResetOtpSent ? `
@@ -3331,6 +3454,21 @@
       ui.pwResetOtpSending = true;
       ui.pwResetNotice = null;
       render();
+      if (AuthService.isFirebaseActive()) {
+        AuthService.fbSendReset(email)
+          .then(() => {
+            ui.pwResetOtpSending = false;
+            ui.pwResetNotice = { kind: 'success', text: `Password reset link sent to ${email}. Check your inbox or spam folder.` };
+            showToast('Reset link sent!', 'success');
+            render();
+          })
+          .catch((err) => {
+            ui.pwResetOtpSending = false;
+            ui.pwResetNotice = { kind: 'error', text: err.message || 'Failed to send reset link.' };
+            render();
+          });
+        return;
+      }
       AuthService.sendEmailOtp(email)
         .then((res) => {
           ui.pwResetOtpSending = false;
@@ -3368,7 +3506,24 @@
       ui.auth.otpVerified = false;
       ui.auth.errors = {};
       ui.auth.notice = null;
+      ui.auth.showResendVerify = false;
       render(); return;
+    }
+    if (act === 'fb-resend-verify') {
+      ui.auth.otpSending = true;
+      render();
+      AuthService.fbResendVerification()
+        .then(() => {
+          ui.auth.otpSending = false;
+          ui.auth.notice = { kind: 'success', text: 'Verification email re-sent! Check your inbox and spam folder.' };
+          render();
+        })
+        .catch((err) => {
+          ui.auth.otpSending = false;
+          ui.auth.notice = { kind: 'error', text: err.message || 'Could not resend verification email.' };
+          render();
+        });
+      return;
     }
     if (act === 'auth-step-back') {
       ui.auth.step = 1;
@@ -3377,6 +3532,7 @@
       ui.auth.otpToken = '';
       ui.auth.otpSent = false;
       ui.auth.otpVerified = false;
+      ui.auth.showResendVerify = false;
       ui.auth.errors = {};
       ui.auth.notice = null;
       render(); return;
@@ -3994,10 +4150,11 @@
 
       if (mode === 'LOGIN') {
         a.submitting = true;
+        a.showResendVerify = false;
         render();
         AuthService.tryOwnerLogin(email, password).then((ownerRes) => {
-          a.submitting = false;
           if (ownerRes.matched) {
+            a.submitting = false;
             ui.ownerToken = ownerRes.data.token;
             data.ownerProfile.email = ownerRes.data.email;
             ui.authSession = { role: 'OWNER', email: ownerRes.data.email, name: ownerRes.data.name || 'Owner', verificationStatus: 'Verified' };
@@ -4010,16 +4167,92 @@
             return;
           }
           if (ownerRes.rateLimited) {
+            a.submitting = false;
             a._pendingPassword = '';
             a.notice = { kind: 'error', text: 'Too many sign-in attempts. Please wait 15 minutes.' };
             clearPwInputs();
             render();
             return;
           }
+          if (AuthService.isFirebaseActive()) {
+            AuthService.fbSignIn(email, password)
+              .then(({ user, verified }) => {
+                a.submitting = false;
+                clearPwInputs();
+                if (!verified) {
+                  a.showResendVerify = true;
+                  a.notice = { kind: 'error', text: `Please verify ${email} by clicking the link we sent to your inbox before signing in.` };
+                  render();
+                  return;
+                }
+                const safeRole = a.role === 'OWNER' ? 'CUSTOMER' : a.role;
+                const session = {
+                  role: safeRole,
+                  uid: user.uid,
+                  email: user.email || email,
+                  name: user.displayName || S.get().fullName || email.split('@')[0],
+                  verificationStatus: safeRole === 'CUSTOMER' ? 'Verified' : 'Pending Verification',
+                };
+                saveAuthSession(session);
+                ui.authSession = session;
+                ui.role = session.role;
+                ui.showLoginGate = false;
+                ui.auth = createFreshAuthState();
+                S.update({ fullName: session.name, email: session.email });
+                showToast('Signed in successfully!', 'success');
+                render();
+              })
+              .catch((err) => {
+                a.submitting = false;
+                clearPwInputs();
+                a.notice = { kind: 'error', text: err.message || 'Sign in failed.' };
+                render();
+              });
+            return;
+          }
+          a.submitting = false;
           a._pendingPassword = password; // Hold strictly in JS memory for Step 2 verification.
           clearPwInputs();
           proceedToEmailOtp();
         });
+        return;
+      }
+
+      if (AuthService.isFirebaseActive()) {
+        a.submitting = true;
+        a.showResendVerify = false;
+        render();
+        if (mode === 'FORGOT') {
+          AuthService.fbSendReset(email)
+            .then(() => {
+              a.submitting = false;
+              a.notice = { kind: 'success', text: `Password reset link sent to ${email}. Check your inbox and spam folder.` };
+              render();
+            })
+            .catch((err) => {
+              a.submitting = false;
+              a.notice = { kind: 'error', text: err.message || 'Could not send reset email.' };
+              render();
+            });
+          return;
+        }
+        const displayName = a.role === 'KITCHEN' ? a.businessName : a.fullName;
+        AuthService.fbSignUp(email, password, displayName)
+          .then(() => {
+            a.submitting = false;
+            clearPwInputs();
+            a.mode = 'LOGIN';
+            a.showResendVerify = true;
+            a.notice = { kind: 'success', text: `Account created! Click the verification link sent to ${email}, then sign in.` };
+            showToast('Verification email sent!', 'success');
+            render();
+          })
+          .catch((err) => {
+            a.submitting = false;
+            clearPwInputs();
+            a.notice = { kind: 'error', text: err.message || 'Could not create account.' };
+            render();
+          });
         return;
       }
 
@@ -4139,14 +4372,18 @@
       const email = S.get().email || ui.authSession?.email || '';
       ui.pwChangeNotice = { kind: 'info', text: 'Updating password...' };
       render();
-      AuthService.submitAuth('/api/auth/change-password', { email, currentPassword, newPassword })
+      const fbUser = AuthService.getFirebaseAuth()?.currentUser;
+      const pwPromise = fbUser
+        ? AuthService.fbChangePassword(currentPassword, newPassword)
+        : AuthService.submitAuth('/api/auth/change-password', { email, currentPassword, newPassword });
+      pwPromise
         .then(() => {
           ui.pwChangeNotice = { kind: 'success', text: 'Password updated successfully!' };
           showToast('Password updated!', 'success');
           render();
         })
         .catch((err) => {
-          ui.pwChangeNotice = { kind: 'error', text: err.message || 'Password change endpoint is not connected yet. Use Forgot Password OTP reset below.' };
+          ui.pwChangeNotice = { kind: 'error', text: err.message || 'Could not update password. Use Forgot Password reset below.' };
           render();
         });
     } else if (f.id === 'settings-reset-pw-form') {

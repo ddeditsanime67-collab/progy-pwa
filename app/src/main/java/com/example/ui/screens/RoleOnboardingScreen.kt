@@ -94,7 +94,7 @@ fun RoleOnboardingScreen(
             Column {
               Text("Owner Account Recognized", style = MaterialTheme.typography.titleMedium, color = Saffron700)
               Text(
-                "You are signing in as the verified Company Owner ($OWNER_EMAIL). You can hire staff, assign ranks, manage kitchens & daily menus, and oversee all orders.",
+                "You are signing in as the verified Company Owner. You can hire staff, assign ranks, manage kitchens & daily menus, and oversee all orders.",
                 style = MaterialTheme.typography.bodySmall,
                 color = Slate700,
               )

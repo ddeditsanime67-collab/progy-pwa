@@ -1,4 +1,4 @@
-const CACHE_NAME = 'progy-pwa-v3';
+const CACHE_NAME = 'progy-pwa-v4';
 const ASSETS = [
   './',
   './index.html',
@@ -33,7 +33,7 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = event.request.url.toLowerCase();
-  if (url.includes('/api/') || url.endsWith('.apk')) return;
+  if (url.includes('/api/') || url.includes('firebase-config.js') || url.endsWith('.apk')) return;
 
   event.respondWith(
     caches.open(CACHE_NAME).then(async (cache) => {

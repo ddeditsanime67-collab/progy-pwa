@@ -102,7 +102,7 @@ data class AppConfigDoc(
   val freeDeliveryThreshold: Long = 499L,
   val gstPercent: Long = 5L,
   val onDemandMaxKm: Double = 3.5,
-  val supportEmail: String = OWNER_EMAIL,
+  val supportEmail: String = "support@progy.in",
   val supportPhone: String = "",
   val refundPolicyText: String = "Strict proof-based refunds only: spilled food, missing items, damaged packaging, spoilage, or excessive oiliness require photo proof and manual owner approval.",
   val updatedAt: Timestamp? = null,

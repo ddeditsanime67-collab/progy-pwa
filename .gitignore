@@ -33,3 +33,4 @@ web-pwa/uploads/
 tmp/
 .android-preview/
 *-debug.log
+web-pwa/firebase-config.js

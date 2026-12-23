@@ -96,7 +96,16 @@ async function sendEmailOtpHook(email, otp) {
     }),
   });
   if (!resp.ok) {
-    throw new Error(`Email provider responded with status ${resp.status}`);
+    let providerMsg = `Email provider error (status ${resp.status})`;
+    try {
+      const errJson = await resp.json();
+      if (errJson && typeof errJson.message === 'string') {
+        providerMsg = errJson.message.slice(0, 200);
+      }
+    } catch { /* ignore parse error */ }
+    const err = new Error(providerMsg);
+    err.statusCode = resp.status >= 400 && resp.status < 500 ? 400 : 502;
+    throw err;
   }
   return { delivered: true };
 }
@@ -238,7 +247,9 @@ module.exports = async function handler(req, res) {
 
     return res.status(400).json({ error: 'Unknown action' });
   } catch (err) {
-    console.error('[PROGY_OTP_ERROR]', err);
-    return res.status(500).json({ error: 'Internal OTP server error' });
+    console.error('[PROGY_OTP_ERROR]', err?.message || err);
+    const status = err?.statusCode || 500;
+    const message = err?.statusCode ? err.message : 'Internal OTP server error';
+    return res.status(status).json({ ok: false, error: message });
   }
 };

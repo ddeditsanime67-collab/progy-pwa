@@ -333,7 +333,7 @@ service cloud.firestore {
         && request.auth.uid == userId
         && (
           (isOwner() && incoming().role == 'OWNER')
-          || (isValidPublicRole(incoming().role))
+          || (isValidPublicRole(incoming().role) && incoming().email == request.auth.token.email)
         )
         && incoming().keys().hasAll(['userId', 'email', 'displayName', 'phone', 'role', 'createdAt', 'updatedAt'])
         && incoming().keys().hasOnly(['userId', 'email', 'displayName', 'phone', 'role', 'rank', 'kitchenId', 'preferredBudget', 'dietaryPref', 'selectedLanguage', 'progyNetworkOptIn', 'contactEmail', 'brandName', 'multiBranchEnabled', 'activeBranchId', 'createdAt', 'updatedAt'])
@@ -407,7 +407,12 @@ service cloud.firestore {
 
       allow create: if (hasRole('KITCHEN') || isOwner())
         && isValidId(kitchenId)
-        && (isOwner() || incoming().ownerUid == request.auth.uid)
+        && (
+          isOwner()
+          || (incoming().ownerUid == request.auth.uid
+            && incoming().ratingCount == 0
+            && (!('fssaiVerifiedStatus' in incoming()) || incoming().fssaiVerifiedStatus == 'PENDING'))
+        )
         && incoming().keys().hasAll(['ownerUid', 'name', 'ownerName', 'phone', 'hygieneId', 'pickupAddress', 'area', 'pinCode', 'latitude', 'longitude', 'specialty', 'contractSigned', 'signature', 'rating', 'ratingCount', 'etaMinutes', 'active', 'createdAt', 'updatedAt'])
         && incoming().keys().hasOnly(['ownerUid', 'name', 'ownerName', 'phone', 'hygieneId', 'pickupAddress', 'area', 'pinCode', 'latitude', 'longitude', 'specialty', 'contractSigned', 'signature', 'rating', 'ratingCount', 'etaMinutes', 'active', 'fssaiCertBase64', 'fssaiVerifiedStatus', 'branchId', 'createdAt', 'updatedAt'])
         && isValidKitchen(incoming());
@@ -423,6 +428,7 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'ownerName', 'phone', 'hygieneId', 'pickupAddress', 'area', 'pinCode', 'latitude', 'longitude', 'specialty', 'contractSigned', 'signature', 'etaMinutes', 'active', 'fssaiCertBase64', 'branchId', 'updatedAt']))
           || (hasRole('CUSTOMER')
             && incoming().ownerUid == existing().ownerUid
+            && incoming().ratingCount == existing().ratingCount + 1
             && incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'ratingCount', 'updatedAt']))
         );
 
@@ -461,17 +467,30 @@ service cloud.firestore {
       allow create: if hasRole('DELIVERY')
         && isValidId(partnerId)
         && request.auth.uid == partnerId
+        && incoming().completedDeliveries == 0
+        && incoming().earnings == 0
+        && incoming().onTimeStreak == 0
         && incoming().keys().hasAll(['userId', 'fullName', 'phone', 'vehicleType', 'licenseId', 'serviceArea', 'pinCode', 'contractSigned', 'signature', 'completedDeliveries', 'earnings', 'onTimeStreak', 'active', 'createdAt', 'updatedAt'])
         && incoming().keys().hasOnly(['userId', 'fullName', 'phone', 'vehicleType', 'licenseId', 'serviceArea', 'pinCode', 'contractSigned', 'signature', 'completedDeliveries', 'earnings', 'onTimeStreak', 'active', 'handlingProtocolAccepted', 'createdAt', 'updatedAt'])
         && isValidDeliveryPartner(incoming(), partnerId);
 
       allow update: if isSignedIn()
         && isValidId(partnerId)
-        && (isOwner() || (hasRole('DELIVERY') && request.auth.uid == partnerId))
         && isValidDeliveryPartner(incoming(), partnerId)
         && incoming().userId == existing().userId
         && incoming().createdAt == existing().createdAt
-        && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'phone', 'vehicleType', 'licenseId', 'serviceArea', 'pinCode', 'contractSigned', 'signature', 'completedDeliveries', 'earnings', 'onTimeStreak', 'active', 'handlingProtocolAccepted', 'updatedAt']);
+        && (
+          (isOwner()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'phone', 'vehicleType', 'licenseId', 'serviceArea', 'pinCode', 'contractSigned', 'signature', 'completedDeliveries', 'earnings', 'onTimeStreak', 'active', 'handlingProtocolAccepted', 'updatedAt']))
+          || (hasRole('DELIVERY') && request.auth.uid == partnerId
+            && (
+              (incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'phone', 'vehicleType', 'licenseId', 'serviceArea', 'pinCode', 'contractSigned', 'signature', 'active', 'handlingProtocolAccepted', 'updatedAt']))
+              || (incoming().diff(existing()).affectedKeys().hasOnly(['completedDeliveries', 'earnings', 'onTimeStreak', 'updatedAt'])
+                && incoming().completedDeliveries == existing().completedDeliveries + 1
+                && incoming().onTimeStreak == existing().onTimeStreak + 1
+                && incoming().earnings == existing().earnings + 45)
+            ))
+        );
 
       allow delete: if false;
     }
@@ -499,6 +518,7 @@ service cloud.firestore {
         && incoming().customerUid == request.auth.uid
         && incoming().status == 'PLACED'
         && incoming().sealVerified == false
+        && incoming().total == incoming().subtotal + incoming().deliveryFee + incoming().gst
         && exists(/databases/$(database)/documents/kitchens/$(incoming().kitchenId))
         && get(/databases/$(database)/documents/kitchens/$(incoming().kitchenId)).data.ownerUid == incoming().kitchenOwnerUid
         && incoming().keys().hasAll(['customerUid', 'customerName', 'customerPhone', 'kitchenId', 'kitchenName', 'kitchenOwnerUid', 'itemNames', 'itemsCount', 'subtotal', 'deliveryFee', 'gst', 'total', 'paymentMethod', 'pickupAddress', 'dropOffAddress', 'dropOffPinCode', 'dropOffLat', 'dropOffLng', 'distanceKm', 'status', 'tamperSealCode', 'sealVerified', 'batchId', 'tempCheck', 'createdAt', 'updatedAt'])
@@ -546,6 +566,7 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/orders/$(incoming().orderId))
         && get(/databases/$(database)/documents/orders/$(incoming().orderId)).data.customerUid == request.auth.uid
         && get(/databases/$(database)/documents/orders/$(incoming().orderId)).data.status == 'DELIVERED'
+        && incoming().penaltyAmount <= (get(/databases/$(database)/documents/orders/$(incoming().orderId)).data.total / 2) + 1
         && incoming().keys().hasAll(['orderId', 'customerUid', 'kitchenId', 'kitchenOwnerUid', 'reason', 'proofImageBase64', 'unconsumedConfirmed', 'status', 'penaltyAmount', 'resolutionNote', 'createdAt', 'updatedAt'])
         && incoming().keys().hasOnly(['orderId', 'customerUid', 'kitchenId', 'kitchenOwnerUid', 'deliveryPartnerUid', 'reason', 'details', 'proofImageBase64', 'unconsumedConfirmed', 'status', 'penaltyAmount', 'resolutionNote', 'createdAt', 'updatedAt'])
         && isValidDispute(incoming());

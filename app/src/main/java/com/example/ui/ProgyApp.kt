@@ -73,11 +73,12 @@ fun ProgyApp() {
           user.providerData.any { it.providerId == "password" } && !user.isEmailVerified
         }
         if (isPasswordUnverified) {
+          val signOutScope = rememberCoroutineScope()
           EmailVerificationGateScreen(
             email = user.email.orEmpty(),
             onVerified = { emailVerifiedTick++ },
             onSignOut = {
-              Firebase.auth.signOut()
+              signOutScope.launch { GoogleAuthHelper.signOut(context) }
             },
           )
         } else {
