@@ -298,6 +298,24 @@ private fun AuthenticatedProgyShell(
               onClose = { showSettings = false },
               onSignOut = onSignOut,
             )
+          } else if (profile.kicked && !profile.isPermanentOwner) {
+            Box(
+              modifier = Modifier.fillMaxSize().padding(24.dp),
+              contentAlignment = Alignment.Center,
+            ) {
+              Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+              ) {
+                Text("Access Removed", style = MaterialTheme.typography.headlineSmall, color = com.example.ui.theme.Crimson600)
+                Text(
+                  "Your kitchen team access has been suspended by an administrator. Contact the company owner if you believe this is a mistake.",
+                  style = MaterialTheme.typography.bodyMedium,
+                  color = com.example.ui.theme.Slate600,
+                )
+                Button(onClick = onSignOut) { Text("Sign Out") }
+              }
+            }
           } else {
             // Strict role isolation — Customers NEVER see Owner, Kitchen, or Delivery consoles!
             when {

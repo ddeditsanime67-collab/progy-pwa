@@ -55,6 +55,9 @@ data class UserProfile(
   val phone: String = "",
   val role: String = UserRole.CUSTOMER.name,
   val rank: String? = null,
+  val adminLevel: String = "NONE",
+  val rankScore: Long = 3L,
+  val kicked: Boolean = false,
   val kitchenId: String? = null,
   val preferredBudget: Long? = null,
   val dietaryPref: String? = null,
@@ -68,6 +71,9 @@ data class UserProfile(
   val updatedAt: Timestamp? = null,
 ) {
   val parsedRole: UserRole get() = UserRole.fromRaw(role)
+  val isPermanentOwner: Boolean get() = email.trim().equals(OWNER_EMAIL, ignoreCase = true)
+  val isPromotedAdmin: Boolean get() = !kicked && adminLevel.equals("ADMIN", ignoreCase = true) && (parsedRole == UserRole.KITCHEN || parsedRole == UserRole.OWNER)
+  val isAdminOrOwner: Boolean get() = isPermanentOwner || isPromotedAdmin
 }
 
 @Keep
@@ -117,6 +123,8 @@ data class StaffMemberDoc(
   val phone: String = "",
   val role: String = UserRole.KITCHEN.name,
   val rank: String = "Kitchen Staff",
+  val adminLevel: String = "WORKER",
+  val rankScore: Long = 3L,
   val kitchenId: String? = null,
   val notes: String? = null,
   val active: Boolean = true,
@@ -126,6 +134,26 @@ data class StaffMemberDoc(
 ) {
   val parsedRole: UserRole get() = UserRole.fromRaw(role)
 }
+
+@Keep
+@IgnoreExtraProperties
+data class KitchenPostDoc(
+  @DocumentId val id: String = "",
+  val authorUid: String = "",
+  val authorName: String = "",
+  val authorRank: String = "",
+  val kitchenId: String? = null,
+  val kitchenName: String? = null,
+  val branchId: String? = null,
+  val title: String = "",
+  val body: String = "",
+  val category: String = "FESTIVE_SCHEME",
+  val bannerBase64: String? = null,
+  val status: String = "PUBLISHED",
+  val likesCount: Long = 0L,
+  val createdAt: Timestamp? = null,
+  val updatedAt: Timestamp? = null,
+)
 
 @Keep
 @IgnoreExtraProperties
@@ -424,5 +452,12 @@ object ProgyContracts {
     Triple("Organic Spinach Bundle", "₹28 / bunch", "Green Valley Co-op"),
     Triple("Baby Potatoes", "₹36 / kg", "Cold-Chain Certified"),
     Triple("Crisp Bell Peppers", "₹65 / 500g", "Morning Harvest Drop"),
+  )
+
+  val kitchenPostCategories = listOf(
+    "FESTIVE_SCHEME" to "Festive Scheme",
+    "IDEA" to "New Idea",
+    "OFFER" to "Promo / Banner",
+    "UPDATE" to "Kitchen Update",
   )
 }

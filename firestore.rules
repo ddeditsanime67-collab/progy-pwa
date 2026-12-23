@@ -32,14 +32,60 @@ service cloud.firestore {
       return ts is timestamp && ts <= request.time;
     }
 
+    function userData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
     function userRole() {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+      return userData().role;
     }
 
     function hasRole(r) {
       return isSignedIn()
         && exists(/databases/$(database)/documents/users/$(request.auth.uid))
         && userRole() == r;
+    }
+
+    function isKicked() {
+      return isSignedIn()
+        && !isOwner()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && ('kicked' in userData())
+        && userData().kicked == true;
+    }
+
+    function isPromotedAdmin() {
+      return isSignedIn()
+        && !isKicked()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && ('adminLevel' in userData())
+        && userData().adminLevel == 'ADMIN'
+        && userData().role in ['KITCHEN', 'OWNER'];
+    }
+
+    function isAdminOrOwner() {
+      return isOwner() || isPromotedAdmin();
+    }
+
+    function isValidAdminLevel(lvl) {
+      return lvl in ['SUPER_ADMIN', 'ADMIN', 'MANAGER', 'WORKER', 'NONE'];
+    }
+
+    function isValidKitchenPost(data) {
+      return data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80
+        && data.authorRank is string && data.authorRank.size() <= 60
+        && (!('kitchenId' in data) || (data.kitchenId is string && data.kitchenId.size() <= 128))
+        && (!('kitchenName' in data) || (data.kitchenName is string && data.kitchenName.size() <= 100))
+        && (!('branchId' in data) || (data.branchId is string && data.branchId.size() <= 128))
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 120
+        && data.body is string && data.body.size() >= 2 && data.body.size() <= 1200
+        && data.category in ['FESTIVE_SCHEME', 'IDEA', 'OFFER', 'UPDATE']
+        && (!('bannerBase64' in data) || (data.bannerBase64 is string && data.bannerBase64.size() <= 350000))
+        && data.status in ['PUBLISHED', 'FEATURED', 'PENDING_REVIEW', 'HIDDEN']
+        && data.likesCount is int && data.likesCount >= 0 && data.likesCount <= 1000000
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
     }
 
     function isValidRole(r) {
@@ -59,6 +105,9 @@ service cloud.firestore {
         && data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 24
         && isValidRole(data.role)
         && (!('rank' in data) || (data.rank is string && data.rank.size() <= 60))
+        && (!('adminLevel' in data) || isValidAdminLevel(data.adminLevel))
+        && (!('rankScore' in data) || (data.rankScore is int && data.rankScore >= 1 && data.rankScore <= 5))
+        && (!('kicked' in data) || data.kicked is bool)
         && (!('kitchenId' in data) || (data.kitchenId is string && data.kitchenId.size() <= 128))
         && (!('preferredBudget' in data) || (data.preferredBudget is int && data.preferredBudget >= 50 && data.preferredBudget <= 50000))
         && (!('dietaryPref' in data) || (data.dietaryPref is string && data.dietaryPref.size() <= 40))
@@ -110,6 +159,8 @@ service cloud.firestore {
         && data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 24
         && isValidPublicRole(data.role)
         && data.rank is string && data.rank.size() >= 2 && data.rank.size() <= 60
+        && (!('adminLevel' in data) || isValidAdminLevel(data.adminLevel))
+        && (!('rankScore' in data) || (data.rankScore is int && data.rankScore >= 1 && data.rankScore <= 5))
         && (!('kitchenId' in data) || (data.kitchenId is string && data.kitchenId.size() <= 128))
         && (!('notes' in data) || (data.notes is string && data.notes.size() <= 240))
         && data.active is bool
@@ -325,21 +376,25 @@ service cloud.firestore {
 
     // ---- 1. User Role Profiles (Immutable for non-owners; Owner can promote/rank) ----
     match /users/{userId} {
-      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isOwner());
-      allow list: if isOwner();
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdminOrOwner());
+      allow list: if isAdminOrOwner() || (hasRole('KITCHEN') && !isKicked());
 
       allow create: if isSignedIn()
         && isValidId(userId)
         && request.auth.uid == userId
         && (
           (isOwner() && incoming().role == 'OWNER')
-          || (isValidPublicRole(incoming().role) && incoming().email == request.auth.token.email)
+          || (isValidPublicRole(incoming().role)
+            && incoming().email == request.auth.token.email
+            && (!('adminLevel' in incoming()) || incoming().adminLevel == 'NONE')
+            && (!('kicked' in incoming()) || incoming().kicked == false))
         )
         && incoming().keys().hasAll(['userId', 'email', 'displayName', 'phone', 'role', 'createdAt', 'updatedAt'])
-        && incoming().keys().hasOnly(['userId', 'email', 'displayName', 'phone', 'role', 'rank', 'kitchenId', 'preferredBudget', 'dietaryPref', 'selectedLanguage', 'progyNetworkOptIn', 'contactEmail', 'brandName', 'multiBranchEnabled', 'activeBranchId', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['userId', 'email', 'displayName', 'phone', 'role', 'rank', 'adminLevel', 'rankScore', 'kicked', 'kitchenId', 'preferredBudget', 'dietaryPref', 'selectedLanguage', 'progyNetworkOptIn', 'contactEmail', 'brandName', 'multiBranchEnabled', 'activeBranchId', 'createdAt', 'updatedAt'])
         && isValidUserProfile(incoming(), userId);
 
-      // Non-owners can NEVER change their role or rank; Owner can manage roles, ranks, & kitchen assignments
+      // Permanent Owner can never be modified, demoted, or kicked by anyone else.
+      // Promoted Admins can rank & kick non-owner kitchen workers (cannot promote to OWNER/SUPER_ADMIN or touch existing OWNER/ADMIN).
       allow update: if isSignedIn()
         && isValidId(userId)
         && isValidUserProfile(incoming(), userId)
@@ -347,10 +402,20 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && (
           (isOwner()
-            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'role', 'rank', 'kitchenId', 'preferredBudget', 'dietaryPref', 'selectedLanguage', 'progyNetworkOptIn', 'contactEmail', 'brandName', 'multiBranchEnabled', 'activeBranchId', 'updatedAt']))
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'role', 'rank', 'adminLevel', 'rankScore', 'kicked', 'kitchenId', 'preferredBudget', 'dietaryPref', 'selectedLanguage', 'progyNetworkOptIn', 'contactEmail', 'brandName', 'multiBranchEnabled', 'activeBranchId', 'updatedAt']))
+          || (isPromotedAdmin()
+            && existing().email != 'ddeditsanime67@gmail.com'
+            && existing().role == 'KITCHEN'
+            && (!('adminLevel' in existing()) || existing().adminLevel != 'ADMIN')
+            && incoming().role == existing().role
+            && (!('adminLevel' in incoming()) || incoming().adminLevel in ['MANAGER', 'WORKER', 'NONE'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['rank', 'adminLevel', 'rankScore', 'kicked', 'kitchenId', 'updatedAt']))
           || (request.auth.uid == userId
             && incoming().role == existing().role
             && (!('rank' in incoming()) ? !('rank' in existing()) : ('rank' in existing() && incoming().rank == existing().rank))
+            && (!('adminLevel' in incoming()) ? !('adminLevel' in existing()) : ('adminLevel' in existing() && incoming().adminLevel == existing().adminLevel))
+            && (!('rankScore' in incoming()) ? !('rankScore' in existing()) : ('rankScore' in existing() && incoming().rankScore == existing().rankScore))
+            && (!('kicked' in incoming()) ? !('kicked' in existing()) : ('kicked' in existing() && incoming().kicked == existing().kicked))
             && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'kitchenId', 'preferredBudget', 'dietaryPref', 'selectedLanguage', 'progyNetworkOptIn', 'contactEmail', 'brandName', 'multiBranchEnabled', 'activeBranchId', 'updatedAt']))
         );
 
@@ -381,21 +446,29 @@ service cloud.firestore {
 
     // ---- 1b. Owner-Managed Staff Hiring Roster & Ranks ----
     match /staff/{staffId} {
-      allow get: if isOwner()
+      allow get: if isAdminOrOwner()
         || (isSignedIn() && request.auth.token.email_verified == true && request.auth.token.email == staffId);
-      allow list: if isOwner();
+      allow list: if isAdminOrOwner() || (hasRole('KITCHEN') && !isKicked());
 
       allow create: if isOwner()
         && isValidId(staffId)
         && incoming().keys().hasAll(['email', 'fullName', 'phone', 'role', 'rank', 'active', 'hiredBy', 'createdAt', 'updatedAt'])
-        && incoming().keys().hasOnly(['email', 'fullName', 'phone', 'role', 'rank', 'kitchenId', 'notes', 'active', 'hiredBy', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['email', 'fullName', 'phone', 'role', 'rank', 'adminLevel', 'rankScore', 'kitchenId', 'notes', 'active', 'hiredBy', 'createdAt', 'updatedAt'])
         && isValidStaffMember(incoming());
 
-      allow update: if isOwner()
+      allow update: if (
+          isOwner()
+          || (isPromotedAdmin()
+            && existing().email != 'ddeditsanime67@gmail.com'
+            && existing().role == 'KITCHEN'
+            && (!('adminLevel' in existing()) || existing().adminLevel != 'ADMIN')
+            && incoming().role == existing().role
+            && (!('adminLevel' in incoming()) || incoming().adminLevel in ['MANAGER', 'WORKER', 'NONE']))
+        )
         && isValidId(staffId)
         && isValidStaffMember(incoming())
         && incoming().createdAt == existing().createdAt
-        && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'phone', 'role', 'rank', 'kitchenId', 'notes', 'active', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'phone', 'role', 'rank', 'adminLevel', 'rankScore', 'kitchenId', 'notes', 'active', 'updatedAt']);
 
       allow delete: if isOwner() && isValidId(staffId);
     }
@@ -655,6 +728,40 @@ service cloud.firestore {
         && isValidAppConfig(incoming());
 
       allow delete: if isOwner() && isValidId(configId);
+    }
+
+    // ---- 9. Kitchen Community Hub: Festive Schemes, Ideas & Banners (Kitchen/Admin/Owner ONLY) ----
+    match /kitchenPosts/{postId} {
+      allow get: if isAdminOrOwner() || (hasRole('KITCHEN') && !isKicked());
+      allow list: if isAdminOrOwner() || (hasRole('KITCHEN') && !isKicked());
+
+      allow create: if (isAdminOrOwner() || (hasRole('KITCHEN') && !isKicked()))
+        && isValidId(postId)
+        && incoming().authorUid == request.auth.uid
+        && incoming().likesCount == 0
+        && (isAdminOrOwner() || incoming().status in ['PUBLISHED', 'PENDING_REVIEW'])
+        && incoming().keys().hasAll(['authorUid', 'authorName', 'authorRank', 'title', 'body', 'category', 'status', 'likesCount', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['authorUid', 'authorName', 'authorRank', 'kitchenId', 'kitchenName', 'branchId', 'title', 'body', 'category', 'bannerBase64', 'status', 'likesCount', 'createdAt', 'updatedAt'])
+        && isValidKitchenPost(incoming());
+
+      allow update: if isSignedIn()
+        && isValidId(postId)
+        && isValidKitchenPost(incoming())
+        && incoming().authorUid == existing().authorUid
+        && incoming().createdAt == existing().createdAt
+        && (
+          (isAdminOrOwner()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'body', 'category', 'bannerBase64', 'status', 'likesCount', 'updatedAt']))
+          || (hasRole('KITCHEN') && !isKicked() && existing().authorUid == request.auth.uid
+            && incoming().status == existing().status
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'body', 'category', 'bannerBase64', 'updatedAt']))
+          || (hasRole('KITCHEN') && !isKicked()
+            && incoming().likesCount == existing().likesCount + 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt']))
+        );
+
+      allow delete: if isValidId(postId)
+        && (isAdminOrOwner() || (hasRole('KITCHEN') && !isKicked() && existing().authorUid == request.auth.uid));
     }
   }
 }

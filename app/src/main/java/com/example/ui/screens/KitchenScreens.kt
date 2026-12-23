@@ -79,6 +79,7 @@ fun KitchenDashboard(
         NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Filled.ReceiptLong, contentDescription = s.kTabOrders) }, label = { Text(s.kTabOrders) })
         NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Filled.AccountBalanceWallet, contentDescription = s.kTabLedger) }, label = { Text(s.kTabLedger) })
         NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Filled.Storefront, contentDescription = s.kTabKitchen) }, label = { Text(s.kTabKitchen) })
+        NavigationBarItem(selected = tab == 4, onClick = { tab = 4 }, icon = { Icon(Icons.Filled.Campaign, contentDescription = "Hub") }, label = { Text("Hub") })
       }
     },
     floatingActionButton = {
@@ -94,7 +95,14 @@ fun KitchenDashboard(
       }
     },
   ) { innerPadding ->
-    if (myKitchen == null) {
+    if (tab == 4) {
+      KitchenHubContent(
+        vm = vm,
+        profile = profile,
+        myKitchen = myKitchen,
+        modifier = Modifier.padding(innerPadding),
+      )
+    } else if (myKitchen == null) {
       Column(
         modifier = Modifier.fillMaxSize().padding(innerPadding).verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),

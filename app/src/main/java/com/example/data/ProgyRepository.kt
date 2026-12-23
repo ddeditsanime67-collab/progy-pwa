@@ -1254,4 +1254,127 @@ class ProgyRepository(context: Context) {
       Result.failure(handleFirestoreError(e, OperationType.UPDATE, "subscriptions/$subId"))
     }
   }
+
+  // ---- Kitchen Community Hub: Festive Schemes, Ideas & Banners (Kitchen/Admin/Owner ONLY) ----
+
+  fun observeKitchenPosts(): Flow<List<KitchenPostDoc>> =
+    db.collection("kitchenPosts").snapshots()
+      .map { qs ->
+        qs.documents
+          .mapNotNull { it.toObject(KitchenPostDoc::class.java, est)?.copy(id = it.id) }
+          .sortedByDescending { it.createdAt?.seconds ?: 0L }
+      }
+      .catch { emit(emptyList()) }
+
+  suspend fun createKitchenPost(
+    author: UserProfile,
+    kitchen: KitchenDoc?,
+    title: String,
+    body: String,
+    category: String,
+    bannerBase64: String?,
+  ): Result<String> {
+    return try {
+      val uid = requireUserId()
+      val cleanTitle = title.trim().take(120)
+      val cleanBody = body.trim().take(1200)
+      require(cleanTitle.length >= 2) { "Enter a post title." }
+      require(cleanBody.length >= 2) { "Enter details for your festive scheme or idea." }
+      val safeCat = if (category in setOf("FESTIVE_SCHEME", "IDEA", "OFFER", "UPDATE")) category else "FESTIVE_SCHEME"
+      val safeBanner = bannerBase64?.takeIf { it.isNotBlank() && it.length <= 350_000 }
+      val ref = db.collection("kitchenPosts").document()
+      val data = hashMapOf<String, Any?>(
+        "authorUid" to uid,
+        "authorName" to author.displayName.ifBlank { "Kitchen Member" }.take(80),
+        "authorRank" to (author.rank ?: if (author.isPermanentOwner) "Permanent Owner" else author.adminLevel).take(60),
+        "kitchenId" to kitchen?.id,
+        "kitchenName" to kitchen?.name?.take(100),
+        "branchId" to (kitchen?.branchId ?: author.activeBranchId),
+        "title" to cleanTitle,
+        "body" to cleanBody,
+        "category" to safeCat,
+        "bannerBase64" to safeBanner,
+        "status" to if (author.isAdminOrOwner) "PUBLISHED" else "PUBLISHED",
+        "likesCount" to 0L,
+        "createdAt" to FieldValue.serverTimestamp(),
+        "updatedAt" to FieldValue.serverTimestamp(),
+      ).filterValues { it != null }
+      ref.set(data).await()
+      Result.success(ref.id)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Result.failure(handleFirestoreError(e, OperationType.CREATE, "kitchenPosts"))
+    }
+  }
+
+  suspend fun updateKitchenPostStatus(postId: String, status: String): Result<Unit> {
+    return try {
+      val safeStatus = if (status in setOf("PUBLISHED", "FEATURED", "PENDING_REVIEW", "HIDDEN")) status else "PUBLISHED"
+      db.collection("kitchenPosts").document(postId).update(
+        mapOf("status" to safeStatus, "updatedAt" to FieldValue.serverTimestamp())
+      ).await()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Result.failure(handleFirestoreError(e, OperationType.UPDATE, "kitchenPosts/$postId"))
+    }
+  }
+
+  suspend fun likeKitchenPost(postId: String, currentLikes: Long): Result<Unit> {
+    return try {
+      db.collection("kitchenPosts").document(postId).update(
+        mapOf("likesCount" to (currentLikes + 1L), "updatedAt" to FieldValue.serverTimestamp())
+      ).await()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Result.failure(handleFirestoreError(e, OperationType.UPDATE, "kitchenPosts/$postId"))
+    }
+  }
+
+  suspend fun deleteKitchenPost(postId: String): Result<Unit> {
+    return try {
+      db.collection("kitchenPosts").document(postId).delete().await()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Result.failure(handleFirestoreError(e, OperationType.DELETE, "kitchenPosts/$postId"))
+    }
+  }
+
+  suspend fun updateKitchenMemberGovernance(
+    targetUser: UserProfile,
+    actor: UserProfile,
+    newRank: String,
+    newAdminLevel: String,
+    newRankScore: Long,
+    kicked: Boolean,
+    kitchenId: String? = targetUser.kitchenId,
+  ): Result<Unit> {
+    return try {
+      require(!targetUser.isPermanentOwner) { "The permanent owner cannot be demoted or removed." }
+      val safeLevel = newAdminLevel.uppercase(Locale.ROOT).takeIf { it in setOf("ADMIN", "MANAGER", "WORKER", "NONE") } ?: "WORKER"
+      if (safeLevel == "ADMIN" && !actor.isPermanentOwner) {
+        error("Only the permanent owner can promote someone to Admin.")
+      }
+      val updates = hashMapOf<String, Any?>(
+        "rank" to newRank.trim().take(60).ifBlank { "Kitchen Worker" },
+        "adminLevel" to safeLevel,
+        "rankScore" to newRankScore.coerceIn(1L, 5L),
+        "kicked" to kicked,
+        "kitchenId" to kitchenId?.trim()?.ifBlank { null },
+        "updatedAt" to FieldValue.serverTimestamp(),
+      ).filterValues { it != null }
+      db.collection("users").document(targetUser.userId).update(updates).await()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Result.failure(handleFirestoreError(e, OperationType.UPDATE, "users/${targetUser.userId}"))
+    }
+  }
 }

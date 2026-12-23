@@ -104,6 +104,12 @@ fun OwnerDashboard(
           icon = { Icon(Icons.Filled.ReceiptLong, contentDescription = s.oTabOps) },
           label = { Text(s.oTabOps) },
         )
+        NavigationBarItem(
+          selected = tab == 4,
+          onClick = { tab = 4 },
+          icon = { Icon(Icons.Filled.Campaign, contentDescription = "Hub") },
+          label = { Text("Hub") },
+        )
       }
     },
     floatingActionButton = {
@@ -131,7 +137,14 @@ fun OwnerDashboard(
       }
     },
   ) { innerPadding ->
-    LazyColumn(
+    if (tab == 4) {
+      KitchenHubContent(
+        vm = vm,
+        profile = profile,
+        myKitchen = kitchens.firstOrNull(),
+        modifier = Modifier.padding(innerPadding),
+      )
+    } else LazyColumn(
       modifier = Modifier.fillMaxSize().padding(innerPadding),
       contentPadding = PaddingValues(16.dp),
       verticalArrangement = Arrangement.spacedBy(14.dp),

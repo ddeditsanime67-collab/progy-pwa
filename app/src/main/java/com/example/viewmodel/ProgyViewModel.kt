@@ -136,8 +136,18 @@ class ProgyViewModel(
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
   val allUsers: StateFlow<List<UserProfile>> =
-    flowOf(isOwnerEmail).flatMapLatest { owner ->
-      if (owner) repo.observeAllUsers() else flowOf(emptyList())
+    userProfile.flatMapLatest { state ->
+      val p = (state as? UiState.Success)?.data
+      val allowed = isOwnerEmail || (p != null && !p.kicked && (p.parsedRole == UserRole.KITCHEN || p.isAdminOrOwner))
+      if (allowed) repo.observeAllUsers() else flowOf(emptyList())
+    }.catch { emit(emptyList()) }
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+  val kitchenPosts: StateFlow<List<KitchenPostDoc>> =
+    userProfile.flatMapLatest { state ->
+      val p = (state as? UiState.Success)?.data
+      val allowed = isOwnerEmail || (p != null && !p.kicked && (p.parsedRole == UserRole.KITCHEN || p.isAdminOrOwner))
+      if (allowed) repo.observeKitchenPosts() else flowOf(emptyList())
     }.catch { emit(emptyList()) }
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -592,5 +602,41 @@ class ProgyViewModel(
 
   fun toggleSubscription(subId: String, status: String) = runAction("Subscription updated") {
     repo.toggleSubscriptionStatus(subId, status)
+  }
+
+  fun createKitchenPost(
+    author: UserProfile,
+    kitchen: KitchenDoc?,
+    title: String,
+    body: String,
+    category: String,
+    bannerBase64: String?,
+    onDone: () -> Unit = {},
+  ) = runAction("Post published to Kitchen Hub!", onDone) {
+    repo.createKitchenPost(author, kitchen, title, body, category, bannerBase64)
+  }
+
+  fun updateKitchenPostStatus(postId: String, status: String) = runAction("Post status updated") {
+    repo.updateKitchenPostStatus(postId, status)
+  }
+
+  fun likeKitchenPost(postId: String, currentLikes: Long) = runAction("Endorsed!") {
+    repo.likeKitchenPost(postId, currentLikes)
+  }
+
+  fun deleteKitchenPost(postId: String) = runAction("Post deleted") {
+    repo.deleteKitchenPost(postId)
+  }
+
+  fun updateKitchenMemberGovernance(
+    targetUser: UserProfile,
+    actor: UserProfile,
+    newRank: String,
+    newAdminLevel: String,
+    newRankScore: Long,
+    kicked: Boolean,
+    kitchenId: String? = targetUser.kitchenId,
+  ) = runAction(if (kicked) "${targetUser.displayName} removed from team" else "Updated ${targetUser.displayName} (${newAdminLevel.lowercase()})") {
+    repo.updateKitchenMemberGovernance(targetUser, actor, newRank, newAdminLevel, newRankScore, kicked, kitchenId)
   }
 }

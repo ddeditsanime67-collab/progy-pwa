@@ -801,4 +801,162 @@ test('security hardening blocks email spoofing, self-approved FSSAI, fake earnin
   );
 });
 
+test('permanent owner, admin promotion, worker ranking/kicking, and kitchen-only festive posts', async () => {
+  const now = pastDate(2000);
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.doc('users/kitchen2').set({
+      userId: 'kitchen2',
+      email: 'worker2@example.com',
+      displayName: 'Chef Worker Two',
+      phone: '9811199988',
+      role: 'KITCHEN',
+      rank: 'Kitchen Worker',
+      adminLevel: 'WORKER',
+      rankScore: 3,
+      kicked: false,
+      kitchenId: 'k1',
+      createdAt: now,
+      updatedAt: now,
+    });
+  });
+
+  const ownerDb = testEnv.authenticatedContext('owner1', {
+    email: OWNER_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const kitchenAdminDb = testEnv.authenticatedContext('kitchen1', {
+    email: 'kitchen1@example.com',
+    email_verified: true,
+  }).firestore();
+  const workerDb = testEnv.authenticatedContext('kitchen2', {
+    email: 'worker2@example.com',
+    email_verified: true,
+  }).firestore();
+  const custDb = testEnv.authenticatedContext('cust1', {
+    email: 'cust1@example.com',
+    email_verified: true,
+  }).firestore();
+  const driverDb = testEnv.authenticatedContext('driver1', {
+    email: 'driver1@example.com',
+    email_verified: true,
+  }).firestore();
+
+  // Regular kitchen user cannot self-promote to ADMIN
+  await assertFails(
+    kitchenAdminDb.doc('users/kitchen1').update({ adminLevel: 'ADMIN', updatedAt: pastDate(500) })
+  );
+
+  // Permanent Owner promotes kitchen1 to ADMIN with rank 5
+  await assertSucceeds(
+    ownerDb.doc('users/kitchen1').update({
+      adminLevel: 'ADMIN',
+      rank: 'Branch Admin',
+      rankScore: 5,
+      updatedAt: pastDate(400),
+    })
+  );
+
+  // Promoted ADMIN cannot demote or kick Permanent Owner
+  await assertFails(
+    kitchenAdminDb.doc('users/owner1').update({
+      adminLevel: 'WORKER',
+      kicked: true,
+      updatedAt: pastDate(300),
+    })
+  );
+
+  // Promoted ADMIN cannot promote a worker to ADMIN (only Permanent Owner can)
+  await assertFails(
+    kitchenAdminDb.doc('users/kitchen2').update({
+      adminLevel: 'ADMIN',
+      updatedAt: pastDate(300),
+    })
+  );
+
+  // Promoted ADMIN CAN rank a worker as MANAGER (score 4)
+  await assertSucceeds(
+    kitchenAdminDb.doc('users/kitchen2').update({
+      adminLevel: 'MANAGER',
+      rank: 'Shift Manager',
+      rankScore: 4,
+      updatedAt: pastDate(300),
+    })
+  );
+
+  // Active kitchen worker can post a festive scheme idea (no FEATURED status allowed)
+  await assertFails(
+    workerDb.doc('kitchenPosts/p_cheat').set({
+      authorUid: 'kitchen2',
+      authorName: 'Chef Worker Two',
+      authorRank: 'Shift Manager',
+      title: 'Raja Special Thali',
+      body: 'Festive banana leaf thali promo for Odisha kitchens.',
+      category: 'FESTIVE_SCHEME',
+      status: 'FEATURED',
+      likesCount: 0,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    workerDb.doc('kitchenPosts/p_raja').set({
+      authorUid: 'kitchen2',
+      authorName: 'Chef Worker Two',
+      authorRank: 'Shift Manager',
+      kitchenId: 'k1',
+      kitchenName: 'Progy Indiranagar Kitchen',
+      title: 'Raja Special Thali Banner',
+      body: 'Add Pitha + Kanika festive combo for Raja festival week.',
+      category: 'FESTIVE_SCHEME',
+      status: 'PUBLISHED',
+      likesCount: 0,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Customer & Delivery CANNOT read/list/create kitchenPosts
+  await assertFails(custDb.doc('kitchenPosts/p_raja').get());
+  await assertFails(driverDb.doc('kitchenPosts/p_raja').get());
+  await assertFails(custDb.collection('kitchenPosts').get());
+
+  // Promoted ADMIN can feature the post & like it (+1)
+  await assertSucceeds(
+    kitchenAdminDb.doc('kitchenPosts/p_raja').update({
+      status: 'FEATURED',
+      likesCount: 1,
+      updatedAt: pastDate(200),
+    })
+  );
+
+  // Promoted ADMIN kicks worker2 out -> immediately blocked from reading/posting in kitchenPosts!
+  await assertSucceeds(
+    kitchenAdminDb.doc('users/kitchen2').update({
+      kicked: true,
+      updatedAt: pastDate(150),
+    })
+  );
+  await assertFails(workerDb.doc('kitchenPosts/p_raja').get());
+  await assertFails(
+    workerDb.doc('kitchenPosts/p_blocked').set({
+      authorUid: 'kitchen2',
+      authorName: 'Chef Worker Two',
+      authorRank: 'Shift Manager',
+      title: 'Blocked Post',
+      body: 'Should be rejected after kick.',
+      category: 'IDEA',
+      status: 'PUBLISHED',
+      likesCount: 0,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Permanent Owner can delete the post & restore worker2
+  await assertSucceeds(ownerDb.doc('kitchenPosts/p_raja').delete());
+  await assertSucceeds(ownerDb.doc('users/kitchen2').update({ kicked: false, updatedAt: pastDate(100) }));
+});
+
+
 

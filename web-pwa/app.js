@@ -500,8 +500,40 @@
     } catch {}
   }
 
+  const PERMANENT_OWNER_EMAIL = 'ddeditsanime67@gmail.com';
+
+  function isPermanentOwnerEmail(email) {
+    return String(email || '').trim().toLowerCase() === PERMANENT_OWNER_EMAIL;
+  }
+
   function isVerifiedOwner() {
-    return Boolean(ui.ownerToken && ui.authSession?.role === 'OWNER');
+    if (ui.ownerToken && ui.authSession?.role === 'OWNER') return true;
+    const fbUser = typeof AuthService !== 'undefined' ? AuthService.getFirebaseAuth()?.currentUser : null;
+    if (fbUser && fbUser.emailVerified && isPermanentOwnerEmail(fbUser.email)) return true;
+    return false;
+  }
+
+  function currentUserEmail() {
+    const fbUser = typeof AuthService !== 'undefined' ? AuthService.getFirebaseAuth()?.currentUser : null;
+    return String(fbUser?.email || ui.authSession?.email || S.get().email || '').trim().toLowerCase();
+  }
+
+  function findTeamMemberByEmail(email) {
+    const target = String(email || '').trim().toLowerCase();
+    if (!target || !Array.isArray(data.teamMembers)) return null;
+    return data.teamMembers.find((m) => String(m.email || '').trim().toLowerCase() === target) || null;
+  }
+
+  function isPromotedAdmin() {
+    if (isVerifiedOwner()) return true;
+    const me = findTeamMemberByEmail(currentUserEmail());
+    return Boolean(me && !me.kicked && me.adminLevel === 'ADMIN');
+  }
+
+  function isCurrentUserKicked() {
+    if (isVerifiedOwner()) return false;
+    const me = findTeamMemberByEmail(currentUserEmail());
+    return Boolean(me && me.kicked);
   }
 
   function clearAuthSessionOnly() {
@@ -846,10 +878,13 @@
     if (!Array.isArray(data.favorites)) data.favorites = [];
     if (typeof data.loyaltyCredits !== 'number') data.loyaltyCredits = 40;
     if (!data.referralCode) data.referralCode = 'PROGY-OD-2026';
-    data.kitchens.forEach((k) => {
+    data.kitchens.forEach((k, idx) => {
       if (typeof k.busyMode !== 'boolean') k.busyMode = false;
       if (typeof k.prepDelayMin !== 'number') k.prepDelayMin = 0;
       if (!k.branchId) k.branchId = data.branches[0]?.id || 'br_bbsr_central';
+      if (!k.img || !String(k.img).trim()) {
+        k.img = idx % 2 === 0 ? './assets/biryani.jpg' : './assets/tiffin.jpg';
+      }
       (k.menuItems || []).forEach((m) => {
         if (typeof m.available !== 'boolean') m.available = true;
         if (typeof m.isVegan !== 'boolean') m.isVegan = false;
@@ -858,6 +893,69 @@
         if (typeof m.stockCount !== 'number') m.stockCount = 20;
       });
     });
+    if (!Array.isArray(data.teamMembers) || !data.teamMembers.length) {
+      data.teamMembers = [
+        {
+          id: 'tm_owner',
+          name: 'Progy Owner',
+          email: PERMANENT_OWNER_EMAIL,
+          role: 'OWNER',
+          adminLevel: 'SUPER_ADMIN',
+          rankTitle: 'Permanent Owner',
+          rankScore: 5,
+          kitchenId: data.kitchens[0]?.id || 'kit_royal',
+          branchId: data.branches[0]?.id || 'br_bbsr_central',
+          kicked: false,
+          permanent: true,
+        },
+        ...data.kitchens.map((k, idx) => ({
+          id: 'tm_' + k.id,
+          name: k.ownerName || k.name,
+          email: `${k.id}@kitchen.progy.local`,
+          role: 'KITCHEN',
+          adminLevel: idx === 0 ? 'MANAGER' : 'WORKER',
+          rankTitle: idx === 0 ? 'Branch Manager' : 'Kitchen Chef',
+          rankScore: idx === 0 ? 4 : 3,
+          kitchenId: k.id,
+          branchId: k.branchId || data.branches[0]?.id || 'br_bbsr_central',
+          kicked: false,
+          permanent: false,
+        })),
+      ];
+    }
+    if (!Array.isArray(data.kitchenPosts) || !data.kitchenPosts.length) {
+      data.kitchenPosts = [
+        {
+          id: 'kp_sample_raja',
+          title: 'Raja & Festive Combo Week',
+          body: 'Bundle Pitha, Kanika & Dalma in sealed festive boxes across Odisha branches. Upload your own festive banner using the form above!',
+          category: 'FESTIVE_SCHEME',
+          bannerUrl: './assets/hero.jpg',
+          authorName: 'Progy HQ',
+          authorRank: 'Permanent Owner',
+          authorEmail: PERMANENT_OWNER_EMAIL,
+          kitchenName: 'All Branches',
+          status: 'FEATURED',
+          likes: 12,
+          createdAt: 'Sample Scheme',
+        },
+        {
+          id: 'kp_sample_handi',
+          title: 'Weekend Family Handi Pack Idea',
+          body: 'Offer a 4-serving thermal-sealed biryani handi with raita & salan for faster packing and stronger weekend orders.',
+          category: 'IDEA',
+          bannerUrl: './assets/biryani.jpg',
+          authorName: 'Royal Handi Kitchen',
+          authorRank: 'Branch Manager',
+          authorEmail: 'kit_royal@kitchen.progy.local',
+          kitchenName: 'Royal Handi Biryani',
+          status: 'PUBLISHED',
+          likes: 7,
+          createdAt: 'Sample Idea',
+        },
+      ];
+    }
+    if (!ui.hubTab) ui.hubTab = 'POSTS';
   }
   ensureOwnerProfile();
 
@@ -1310,11 +1408,11 @@
   function renderTabs() {
     const lb = L();
     const tabs = ui.role === 'OWNER' && isVerifiedOwner()
-      ? [['OVERVIEW', '👑 ' + lb.overview], ['BRANCHES', '🏢 ' + lb.branches], ['FSSAI', '🛡 ' + lb.fssaiAudit], ['DISPUTES', lb.disputes], ['SETTINGS', '⚙ ' + lb.settings], ['DOWNLOAD', '⬇ APK']]
+      ? [['OVERVIEW', '👑 ' + lb.overview], ['KITCHEN_HUB', '🎉 Kitchen Hub'], ['BRANCHES', '🏢 ' + lb.branches], ['FSSAI', '🛡 ' + lb.fssaiAudit], ['DISPUTES', lb.disputes], ['SETTINGS', '⚙ ' + lb.settings], ['DOWNLOAD', '⬇ APK']]
       : ui.role === 'CUSTOMER'
         ? [['BROWSE', lb.browse], ['DAILY_MEALS', lb.dailyMeals], ['TRACK_TRACE', lb.trackTrace], ['ORDERS', lb.orders], ['SETTINGS', '⚙ ' + lb.settings], ['DOWNLOAD', '⬇ ' + lb.downloadApp]]
         : ui.role === 'KITCHEN'
-          ? [['CONTRACT', lb.contract], ['ACTIVE_ORDERS', lb.activeOrders], ['MENU_MGMT', lb.menuStock], ['DAILY_MEALS', lb.dailyMeals], ['PAYOUT_LEDGER', lb.payoutLedger], ['JOB', '💼 ' + lb.job], ['SETTINGS', '⚙ ' + lb.settings]]
+          ? [['CONTRACT', lb.contract], ['ACTIVE_ORDERS', lb.activeOrders], ['MENU_MGMT', lb.menuStock], ['KITCHEN_HUB', '🎉 Hub'], ['DAILY_MEALS', lb.dailyMeals], ['PAYOUT_LEDGER', lb.payoutLedger], ['JOB', '💼 ' + lb.job], ['SETTINGS', '⚙ ' + lb.settings]]
           : [['CONTRACT', lb.contract], ['PICKUPS', lb.pickups], ['ACTIVE_DELIVERY', lb.activeDelivery], ['RETURNS_EARNINGS', lb.earnings], ['JOB', '💼 ' + lb.job], ['SETTINGS', '⚙ ' + lb.settings]];
     const current = ui.role === 'OWNER' ? ui.ownerTab : ui.role === 'CUSTOMER' ? ui.customerTab : ui.role === 'KITCHEN' ? ui.kitchenTab : ui.deliveryTab;
     return `<div class="tabs-bar">${tabs.map(([k, lbl]) => `<button class="tab-btn ${current === k ? 'active' : ''}" data-act="set-tab" data-tab="${k}">${lbl}</button>`).join('')}</div>`;
@@ -1326,10 +1424,10 @@
     const items = ui.role === 'CUSTOMER'
       ? [['BROWSE', '🍽️', lb.browse], ['DAILY_MEALS', '🗓', lb.dailyMeals], ['TRACK_TRACE', '📍', lb.trackTrace], ['ORDERS', '📦', lb.orders]]
       : ui.role === 'KITCHEN'
-        ? [['ACTIVE_ORDERS', '🔥', lb.activeOrders], ['MENU_MGMT', '📋', lb.menuStock], ['JOB', '💼', lb.job], ['CONTRACT', '📜', lb.contract]]
+        ? [['ACTIVE_ORDERS', '🔥', lb.activeOrders], ['MENU_MGMT', '📋', lb.menuStock], ['KITCHEN_HUB', '🎉', 'Hub'], ['JOB', '💼', lb.job]]
         : ui.role === 'DELIVERY'
           ? [['PICKUPS', '🛵', lb.pickups], ['ACTIVE_DELIVERY', '📍', lb.activeDelivery], ['JOB', '💼', lb.job], ['RETURNS_EARNINGS', '💰', lb.earnings]]
-          : [['OVERVIEW', '👑', lb.overview], ['BRANCHES', '🏢', lb.branches], ['FSSAI', '🛡', 'FSSAI'], ['DISPUTES', '⚖️', lb.disputes]];
+          : [['OVERVIEW', '👑', lb.overview], ['KITCHEN_HUB', '🎉', 'Hub'], ['BRANCHES', '🏢', lb.branches], ['DISPUTES', '⚖️', lb.disputes]];
     return `
       <nav class="mobile-bottom-nav" aria-label="Primary mobile navigation">
         ${items.map(([tab, ico, lbl]) => `<button type="button" class="mobile-nav-btn ${current === tab ? 'active' : ''}" data-act="set-tab" data-tab="${tab}"><span class="ico">${ico}</span><span>${esc(lbl)}</span></button>`).join('')}
@@ -1399,7 +1497,7 @@
           ${PRODUCE_BUNDLES.map((b) => `
             <div class="card" style="padding:0;overflow:hidden;border-color:var(--emerald-100);">
               <div style="position:relative;height:110px;">
-                <img src="./assets/veggies.jpg" alt="${esc(b.name)}" style="width:100%;height:100%;object-fit:cover;" />
+                <img src="./assets/veggies.jpg" alt="${esc(b.name)}" style="width:100%;height:100%;object-fit:cover;" onerror="this.onerror=null;this.src='./assets/tiffin.jpg';" />
                 <span class="chip-badge badge-emerald" style="position:absolute;top:8px;left:8px;">Phase 2 Preview</span>
               </div>
               <div style="padding:12px;" class="stack">
@@ -1430,7 +1528,7 @@
           ` : ''}
 
           <div class="hero anim-rise">
-            <img src="./assets/hero.jpg" alt="Progy meals" />
+            <img src="./assets/hero.jpg" alt="Progy meals" onerror="this.onerror=null;this.src='./assets/biryani.jpg';" />
             <div class="hero-overlay">
               <div class="hero-animated-wrap">
                 ${progyEmblemHtml(false)}
@@ -1467,7 +1565,7 @@
                 return `
                   <div class="kitchen-card" data-act="open-menu" data-id="${esc(k.id)}">
                     <div class="kitchen-media">
-                      <img src="${esc(k.img)}" alt="${esc(k.name)}" />
+                      <img src="${esc(k.img || './assets/tiffin.jpg')}" alt="${esc(k.name)}" onerror="this.onerror=null;this.src='./assets/tiffin.jpg';" />
                       <div class="top-left">${k.contractSigned ? `<span class="chip-badge badge-emerald">✓ Verified</span>` : `<span class="chip-badge badge-amber">Pending</span>`} ${k.busyMode ? `<span class="busy-badge">Busy +${k.prepDelayMin || 15}m</span>` : ''}</div>
                       <div class="bot-right">★ ${k.rating}</div>
                     </div>
@@ -1723,6 +1821,153 @@
         <div><label class="field-label lang-${esc(ui.contractLang)}">${esc((MULTILINGUAL_CONTRACTS.kitchen[ui.contractLang] || MULTILINGUAL_CONTRACTS.kitchen.en).sig)}</label><input class="input" name="signature" placeholder="Type full name to sign" required /></div>
         <button class="btn emerald full" type="submit">Sign Contract &amp; Activate Kitchen</button>
       </form>
+    `;
+  }
+
+  function renderKitchenHub() {
+    ensureOwnerProfile();
+    const canEnter = isVerifiedOwner() || ui.role === 'KITCHEN' || isPromotedAdmin();
+    if (!canEnter) {
+      return `<div class="card stack"><h3>Restricted Area</h3><div class="muted">The Kitchen Community Hub is only available to Kitchen team members, Branch Admins, and the Owner.</div></div>`;
+    }
+    const ownerMode = isVerifiedOwner();
+    const adminMode = isPromotedAdmin();
+    const posts = data.kitchenPosts || [];
+    const team = [...(data.teamMembers || [])].sort((a, b) => (b.permanent ? 10 : b.adminLevel === 'ADMIN' ? 5 : 0) + (b.rankScore || 0) - ((a.permanent ? 10 : a.adminLevel === 'ADMIN' ? 5 : 0) + (a.rankScore || 0)));
+    const catLabels = { FESTIVE_SCHEME: '🎉 Festive Scheme', IDEA: '💡 New Idea', OFFER: '🏷 Promo / Banner', UPDATE: '📢 Kitchen Update' };
+
+    return `
+      <div class="stack anim-rise">
+        <div class="card row-between" style="flex-wrap:wrap;gap:10px;">
+          <div>
+            <h2 style="margin:0;">🎉 Kitchen Community Hub</h2>
+            <div class="muted small">Festive schemes, banners &amp; ideas — visible ONLY to Kitchen team, Admins &amp; Owner.</div>
+          </div>
+          <div class="row" style="gap:8px;">
+            <button type="button" class="filter-chip ${ui.hubTab !== 'TEAM' ? 'active' : ''}" data-act="hub-subtab" data-sub="POSTS">📢 Festive Schemes &amp; Ideas (${posts.length})</button>
+            <button type="button" class="filter-chip ${ui.hubTab === 'TEAM' ? 'active' : ''}" data-act="hub-subtab" data-sub="TEAM">👥 Team Ranks &amp; Admins (${team.length})</button>
+          </div>
+        </div>
+
+        ${ui.hubTab !== 'TEAM' ? `
+          <div class="card stack">
+            <h3>Post a Festive Scheme, Idea, or Banner</h3>
+            <form class="stack" id="kitchen-hub-post-form">
+              <div class="grid-2" style="gap:10px;">
+                <div>
+                  <label class="field-label" for="hub-post-title">Title *</label>
+                  <input class="input" id="hub-post-title" name="title" placeholder="e.g., Raja Festival Thali Combo" required />
+                </div>
+                <div>
+                  <label class="field-label" for="hub-post-category">Category *</label>
+                  <select class="input" id="hub-post-category" name="category">
+                    <option value="FESTIVE_SCHEME">Festive Scheme</option>
+                    <option value="IDEA">New Idea</option>
+                    <option value="OFFER">Promo / Banner</option>
+                    <option value="UPDATE">Kitchen Update</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label class="field-label" for="hub-post-body">Details / Proposal *</label>
+                <textarea class="input" id="hub-post-body" name="body" rows="3" placeholder="Share your dish idea, festive packaging plan, or branch discount proposal..." required></textarea>
+              </div>
+              <div class="row-between" style="flex-wrap:wrap;gap:10px;align-items:center;">
+                <div>
+                  <label class="field-label" for="hub-post-banner">Photo / Banner (Optional — PNG/JPG/WEBP ≤ 5 MB)</label>
+                  <input class="input" id="hub-post-banner" type="file" accept="image/png,image/jpeg,image/webp" />
+                  ${ui.hubPostBanner ? `<div class="small" style="color:var(--emerald);margin-top:4px;">✓ Banner attached</div>` : ''}
+                </div>
+                <button type="submit" class="btn emerald" style="min-height:46px;">Publish Post</button>
+              </div>
+              ${ui.hubPostBanner ? `<img src="${ui.hubPostBanner}" class="thumb-preview" style="max-height:180px;" alt="Banner preview" />` : ''}
+            </form>
+          </div>
+
+          <div class="grid-2" style="gap:14px;">
+            ${posts.map((p) => `
+              <div class="card stack" style="border-color:${p.status === 'FEATURED' ? 'var(--saffron)' : 'var(--slate-200)'};">
+                ${p.bannerUrl ? `<img src="${esc(p.bannerUrl)}" alt="${esc(p.title)}" class="thumb-preview" style="max-height:180px;width:100%;object-fit:cover;" onerror="this.onerror=null;this.src='./assets/hero.jpg';" />` : ''}
+                <div class="row-between" style="gap:6px;flex-wrap:wrap;">
+                  <div class="row" style="gap:6px;">
+                    <span class="chip-badge ${p.status === 'FEATURED' ? 'badge-saffron' : 'badge-emerald'}">${esc(catLabels[p.category] || p.category)}</span>
+                    ${p.status === 'FEATURED' ? '<span class="chip-badge badge-saffron">★ FEATURED</span>' : ''}
+                  </div>
+                  <span class="small muted">${esc(p.createdAt || '')}</span>
+                </div>
+                <strong style="font-size:16px;">${esc(p.title)}</strong>
+                <div class="small" style="color:var(--slate-700);white-space:pre-wrap;">${esc(p.body)}</div>
+                <div class="small muted">By <strong>${esc(p.authorName)}</strong> (${esc(p.authorRank || 'Kitchen')}) • ${esc(p.kitchenName || 'All Branches')}</div>
+                <div class="row-between" style="flex-wrap:wrap;gap:8px;margin-top:auto;">
+                  <button type="button" class="pill-btn" data-act="hub-like-post" data-id="${esc(p.id)}">❤ Support (${p.likes || 0})</button>
+                  <div class="row" style="gap:6px;">
+                    ${adminMode ? `<button type="button" class="pill-btn soft" data-act="hub-feature-post" data-id="${esc(p.id)}">${p.status === 'FEATURED' ? 'Unfeature' : 'Feature'}</button>` : ''}
+                    ${adminMode || p.authorEmail === currentUserEmail() ? `<button type="button" class="pill-btn" style="color:var(--crimson);" data-act="hub-delete-post" data-id="${esc(p.id)}">Delete</button>` : ''}
+                  </div>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        ` : `
+          ${adminMode ? `
+            <div class="card stack">
+              <h3>Add Branch Manager / Kitchen Member</h3>
+              <form class="grid-3" id="hub-add-member-form" style="gap:10px;align-items:end;">
+                <div><label class="field-label">Full Name *</label><input class="input" name="name" placeholder="Manager or chef name" required /></div>
+                <div><label class="field-label">Email *</label><input class="input" name="email" type="email" placeholder="member@domain.com" required /></div>
+                <div><label class="field-label">Title / Badge</label><input class="input" name="rankTitle" placeholder="Branch Manager / Chef" value="Branch Manager" /></div>
+                <div><label class="field-label">Level</label>
+                  <select class="input" name="adminLevel">
+                    ${ownerMode ? '<option value="ADMIN">Admin</option>' : ''}
+                    <option value="MANAGER">Branch Manager</option>
+                    <option value="WORKER">Worker</option>
+                  </select>
+                </div>
+                <div><label class="field-label">Rank (1–5)</label>
+                  <select class="input" name="rankScore">
+                    <option value="5">5 ★</option><option value="4" selected>4 ★</option><option value="3">3 ★</option><option value="2">2 ★</option><option value="1">1 ★</option>
+                  </select>
+                </div>
+                <button type="submit" class="btn emerald" style="min-height:44px;">+ Add to Roster</button>
+              </form>
+            </div>
+          ` : ''}
+
+          <div class="stack">
+            ${team.map((m) => {
+              const isPerm = Boolean(m.permanent || isPermanentOwnerEmail(m.email));
+              const badgeText = m.kicked ? 'REMOVED' : isPerm ? 'PERMANENT OWNER' : m.adminLevel === 'ADMIN' ? 'ADMIN' : m.adminLevel === 'MANAGER' ? 'BRANCH MANAGER' : 'WORKER';
+              const badgeCls = m.kicked ? 'badge-crimson' : isPerm ? 'badge-saffron' : m.adminLevel === 'ADMIN' ? 'badge-emerald' : 'badge-slate';
+              const canEdit = !isPerm && (ownerMode || (adminMode && m.adminLevel !== 'ADMIN'));
+              const stars = '★'.repeat(Math.max(1, Math.min(5, m.rankScore || 3))) + '☆'.repeat(Math.max(0, 5 - Math.max(1, Math.min(5, m.rankScore || 3))));
+              const kName = data.kitchens.find((k) => k.id === m.kitchenId)?.name || 'All Branches';
+              return `
+                <div class="card stack" style="border-color:${m.kicked ? 'var(--crimson)' : 'var(--slate-200)'};">
+                  <div class="row-between" style="flex-wrap:wrap;gap:8px;">
+                    <div>
+                      <strong>${esc(m.name)}</strong>
+                      <div class="small muted">${isPerm ? 'Verified Super Admin' : esc(m.email)} • ${esc(m.rankTitle || 'Kitchen Team')} • ${esc(kName)}</div>
+                    </div>
+                    <span class="chip-badge ${badgeCls}">${badgeText}</span>
+                  </div>
+                  <div class="row-between" style="flex-wrap:wrap;gap:8px;align-items:center;">
+                    <span class="small" style="color:var(--saffron-dark);font-weight:700;">Rank: ${stars} (${m.rankScore || 3}/5)</span>
+                    ${canEdit ? `
+                      <div class="row" style="gap:6px;flex-wrap:wrap;">
+                        ${[1, 2, 3, 4, 5].map((sc) => `<button type="button" class="pill-btn ${m.rankScore === sc ? 'primary' : ''}" data-act="hub-rank-member" data-id="${esc(m.id)}" data-score="${sc}">${sc}★</button>`).join('')}
+                        ${ownerMode && m.adminLevel !== 'ADMIN' ? `<button type="button" class="pill-btn soft" data-act="hub-level-member" data-id="${esc(m.id)}" data-level="ADMIN">Promote Admin</button>` : ''}
+                        ${m.adminLevel !== 'MANAGER' ? `<button type="button" class="pill-btn" data-act="hub-level-member" data-id="${esc(m.id)}" data-level="MANAGER">Set Manager</button>` : ''}
+                        ${m.adminLevel !== 'WORKER' ? `<button type="button" class="pill-btn" data-act="hub-level-member" data-id="${esc(m.id)}" data-level="WORKER">Set Worker</button>` : ''}
+                        <button type="button" class="pill-btn" style="color:${m.kicked ? 'var(--emerald)' : 'var(--crimson)'};" data-act="hub-toggle-kick" data-id="${esc(m.id)}">${m.kicked ? 'Restore' : 'Kick Out'}</button>
+                      </div>
+                    ` : ''}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `}
+      </div>
     `;
   }
 
@@ -2980,6 +3225,18 @@
       return;
     }
 
+    if (isCurrentUserKicked()) {
+      document.getElementById('app').innerHTML = `
+        <div class="login-gate">
+          <div class="login-card stack" style="text-align:center;">
+            <h2 style="color:var(--crimson);margin:0;">Access Removed</h2>
+            <p class="muted">Your kitchen team access has been removed by an administrator. Contact the company owner if this was a mistake.</p>
+            <button type="button" class="btn emerald full" data-act="logout-session">Sign Out</button>
+          </div>
+        </div>
+      `;
+      return;
+    }
     if (ui.role === 'OWNER' && !isVerifiedOwner()) {
       ui.role = ui.authSession?.role && ui.authSession.role !== 'OWNER' ? ui.authSession.role : 'CUSTOMER';
     }
@@ -2988,13 +3245,15 @@
       ? renderDownloadPage()
       : activeTab === 'JOB'
         ? renderJobArea()
-        : (activeTab === 'SETTINGS' || activeTab === 'PROFILE_SETTINGS')
-          ? renderSettingsBoard()
-          : ui.role === 'OWNER' && isVerifiedOwner()
-            ? renderOwnerView()
-            : ui.role === 'CUSTOMER'
-              ? (ui.customerTab === 'BROWSE' ? renderCustomerBrowse() : ui.customerTab === 'DAILY_MEALS' ? renderDailyMeals() : ui.customerTab === 'TRACK_TRACE' ? renderTrackTrace() : renderOrders())
-              : ui.role === 'KITCHEN' ? renderKitchenView() : renderDeliveryView();
+        : activeTab === 'KITCHEN_HUB'
+          ? renderKitchenHub()
+          : (activeTab === 'SETTINGS' || activeTab === 'PROFILE_SETTINGS')
+            ? renderSettingsBoard()
+            : ui.role === 'OWNER' && isVerifiedOwner()
+              ? renderOwnerView()
+              : ui.role === 'CUSTOMER'
+                ? (ui.customerTab === 'BROWSE' ? renderCustomerBrowse() : ui.customerTab === 'DAILY_MEALS' ? renderDailyMeals() : ui.customerTab === 'TRACK_TRACE' ? renderTrackTrace() : renderOrders())
+                : ui.role === 'KITCHEN' ? renderKitchenView() : renderDeliveryView();
 
     document.getElementById('app').innerHTML = `
       ${renderHeader()}
@@ -3463,8 +3722,9 @@
         AuthService.fbSendReset(email)
           .then(() => {
             ui.pwResetOtpSending = false;
-            ui.pwResetNotice = { kind: 'success', text: `Password reset link sent to ${email}. Check your inbox or spam folder.` };
-            showToast('Reset link sent!', 'success');
+            const sender = window.PROGY_FIREBASE_CONFIG?.authDomain ? `noreply@${window.PROGY_FIREBASE_CONFIG.authDomain}` : 'Firebase';
+            ui.pwResetNotice = { kind: 'success', text: `If an account exists for ${email}, a reset link was sent from ${sender}. Check Inbox & Spam/Promotions.` };
+            showToast('Reset request sent!', 'success');
             render();
           })
           .catch((err) => {
@@ -3616,12 +3876,80 @@
       render(); return;
     }
     if (act === 'set-tab') {
-      if (ui.role === 'OWNER') ui.ownerTab = el.dataset.tab;
-      if (ui.role === 'CUSTOMER') ui.customerTab = el.dataset.tab;
-      if (ui.role === 'KITCHEN') ui.kitchenTab = el.dataset.tab;
-      if (ui.role === 'DELIVERY') ui.deliveryTab = el.dataset.tab;
+      const targetTab = el.dataset.tab;
+      if (targetTab === 'KITCHEN_HUB' && ui.role !== 'OWNER' && ui.role !== 'KITCHEN') {
+        showToast('Kitchen Hub is restricted to Kitchen & Admin accounts.', 'error');
+        return;
+      }
+      if (ui.role === 'OWNER') ui.ownerTab = targetTab;
+      if (ui.role === 'CUSTOMER') ui.customerTab = targetTab;
+      if (ui.role === 'KITCHEN') ui.kitchenTab = targetTab;
+      if (ui.role === 'DELIVERY') ui.deliveryTab = targetTab;
       window.scrollTo({ top: 0, behavior: 'smooth' });
       render(); return;
+    }
+    if (act === 'hub-subtab') {
+      if (ui.role !== 'OWNER' && ui.role !== 'KITCHEN') { showToast('Kitchen Hub is restricted to Kitchen & Admin accounts.', 'error'); return; }
+      ui.hubTab = el.dataset.sub === 'TEAM' ? 'TEAM' : 'POSTS';
+      render(); return;
+    }
+    if (act === 'hub-like-post') {
+      if (ui.role !== 'OWNER' && ui.role !== 'KITCHEN') { showToast('Kitchen Hub is restricted to Kitchen & Admin accounts.', 'error'); return; }
+      const post = (data.kitchenPosts || []).find((p) => p.id === el.dataset.id);
+      if (!post) return;
+      post.likes = (post.likes || 0) + 1;
+      save(); render(); return;
+    }
+    if (act === 'hub-feature-post') {
+      if (!isPromotedAdmin()) { showToast('Admin access required to feature posts.', 'error'); return; }
+      const post = (data.kitchenPosts || []).find((p) => p.id === el.dataset.id);
+      if (!post) return;
+      post.status = post.status === 'FEATURED' ? 'PUBLISHED' : 'FEATURED';
+      save(); showToast(post.status === 'FEATURED' ? 'Post featured!' : 'Post unfeatured', 'success'); render(); return;
+    }
+    if (act === 'hub-delete-post') {
+      if (ui.role !== 'OWNER' && ui.role !== 'KITCHEN') return;
+      const idx = (data.kitchenPosts || []).findIndex((p) => p.id === el.dataset.id);
+      if (idx < 0) return;
+      const post = data.kitchenPosts[idx];
+      if (!isPromotedAdmin() && post.authorEmail !== currentUserEmail()) {
+        showToast('Only the author or an Admin can delete this post.', 'error'); return;
+      }
+      data.kitchenPosts.splice(idx, 1);
+      save(); showToast('Post deleted', 'success'); render(); return;
+    }
+    if (act === 'hub-rank-member') {
+      if (!isPromotedAdmin()) { showToast('Admin access required to rank team members.', 'error'); return; }
+      const m = (data.teamMembers || []).find((x) => x.id === el.dataset.id);
+      if (!m) return;
+      if (m.permanent || isPermanentOwnerEmail(m.email)) { showToast('Permanent Owner cannot be modified.', 'error'); return; }
+      if (!isVerifiedOwner() && m.adminLevel === 'ADMIN') { showToast('Only the Permanent Owner can modify an Admin.', 'error'); return; }
+      m.rankScore = Math.max(1, Math.min(5, Number(el.dataset.score || 3)));
+      save(); showToast(`Updated ${m.name}'s rank to ${m.rankScore}★!`, 'success'); render(); return;
+    }
+    if (act === 'hub-level-member') {
+      if (!isPromotedAdmin()) { showToast('Admin access required to change roles.', 'error'); return; }
+      const m = (data.teamMembers || []).find((x) => x.id === el.dataset.id);
+      if (!m) return;
+      if (m.permanent || isPermanentOwnerEmail(m.email)) { showToast('Permanent Owner cannot be modified.', 'error'); return; }
+      const nextLevel = el.dataset.level;
+      if (!['ADMIN', 'MANAGER', 'WORKER'].includes(nextLevel)) return;
+      if (!isVerifiedOwner() && (nextLevel === 'ADMIN' || m.adminLevel === 'ADMIN')) {
+        showToast('Only the Permanent Owner can promote or change Admins.', 'error'); return;
+      }
+      m.adminLevel = nextLevel;
+      m.rankTitle = nextLevel === 'ADMIN' ? 'Branch Admin' : (nextLevel === 'MANAGER' ? 'Branch Manager' : 'Kitchen Worker');
+      save(); showToast(`${m.name} is now ${m.rankTitle}!`, 'success'); render(); return;
+    }
+    if (act === 'hub-toggle-kick') {
+      if (!isPromotedAdmin()) { showToast('Admin access required.', 'error'); return; }
+      const m = (data.teamMembers || []).find((x) => x.id === el.dataset.id);
+      if (!m) return;
+      if (m.permanent || isPermanentOwnerEmail(m.email)) { showToast('Permanent Owner cannot be kicked out.', 'error'); return; }
+      if (!isVerifiedOwner() && m.adminLevel === 'ADMIN') { showToast('Only the Permanent Owner can kick an Admin.', 'error'); return; }
+      if (!m.kicked && typeof confirm === 'function' && !confirm(`Remove ${m.name} from the Kitchen Team & Hub?`)) return;
+      m.kicked = !m.kicked;
+      save(); showToast(m.kicked ? `${m.name} removed from Kitchen Hub.` : `${m.name} restored to Kitchen Hub.`, m.kicked ? 'info' : 'success'); render(); return;
     }
     if (act === 'set-filter') { ui.filter = el.dataset.filter; render(); return; }
     if (act === 'set-contract-lang') {
@@ -3918,6 +4246,17 @@
       };
       reader.readAsDataURL(f);
     }
+    if (e.target.id === 'hub-post-banner') {
+      const f = e.target.files?.[0];
+      if (f) {
+        const err = validateUploadFile(f);
+        if (err) { showToast(err, 'error'); e.target.value = ''; return; }
+        const reader = new FileReader();
+        reader.onload = () => { ui.hubPostBanner = reader.result; showToast('Banner photo ready!', 'success'); render(); };
+        reader.readAsDataURL(f);
+      }
+      return;
+    }
     if (e.target.id === 'kitchen-fssai-file') {
       const f = e.target.files?.[0];
       if (f) {
@@ -4190,21 +4529,36 @@
                   render();
                   return;
                 }
-                const safeRole = a.role === 'OWNER' ? 'CUSTOMER' : a.role;
+                const isPermOwner = isPermanentOwnerEmail(user.email || email);
+                const teamRec = findTeamMemberByEmail(user.email || email);
+                if (!isPermOwner && teamRec?.kicked) {
+                  a.notice = { kind: 'error', text: 'Your kitchen team access has been removed by an administrator.' };
+                  render();
+                  return;
+                }
+                const safeRole = isPermOwner
+                  ? 'OWNER'
+                  : teamRec?.adminLevel === 'ADMIN'
+                    ? 'KITCHEN'
+                    : (a.role === 'OWNER' ? 'CUSTOMER' : a.role);
                 const session = {
                   role: safeRole,
                   uid: user.uid,
                   email: user.email || email,
-                  name: user.displayName || S.get().fullName || email.split('@')[0],
-                  verificationStatus: safeRole === 'CUSTOMER' ? 'Verified' : 'Pending Verification',
+                  name: isPermOwner ? 'Progy Owner' : (user.displayName || S.get().fullName || email.split('@')[0]),
+                  verificationStatus: safeRole === 'CUSTOMER' || isPermOwner ? 'Verified' : 'Pending Verification',
                 };
+                if (isPermOwner) {
+                  data.ownerProfile.email = session.email;
+                  data.ownerProfile.name = session.name;
+                }
                 saveAuthSession(session);
                 ui.authSession = session;
                 ui.role = session.role;
                 ui.showLoginGate = false;
                 ui.auth = createFreshAuthState();
                 S.update({ fullName: session.name, email: session.email });
-                showToast('Signed in successfully!', 'success');
+                showToast(isPermOwner ? 'Welcome back, Permanent Owner!' : 'Signed in successfully!', 'success');
                 render();
               })
               .catch((err) => {
@@ -4231,7 +4585,8 @@
           AuthService.fbSendReset(email)
             .then(() => {
               a.submitting = false;
-              a.notice = { kind: 'success', text: `Password reset link sent to ${email}. Check your inbox and spam folder.` };
+              const sender = window.PROGY_FIREBASE_CONFIG?.authDomain ? `noreply@${window.PROGY_FIREBASE_CONFIG.authDomain}` : 'Firebase';
+              a.notice = { kind: 'success', text: `If an account exists for ${email}, a reset link was sent from ${sender}. Check Inbox & Spam/Promotions (or Create Account first).` };
               render();
             })
             .catch((err) => {
@@ -4393,6 +4748,30 @@
         });
     } else if (f.id === 'settings-reset-pw-form') {
       const email = String(fd.get('email') || ui.pwResetEmail || '').trim().toLowerCase();
+      if (AuthService.isFirebaseActive()) {
+        if (!S.validateEmail(email)) {
+          ui.pwResetNotice = { kind: 'error', text: 'Enter a valid email address.' };
+          render(); return;
+        }
+        ui.pwResetEmail = email;
+        ui.pwResetOtpSending = true;
+        ui.pwResetNotice = null;
+        render();
+        AuthService.fbSendReset(email)
+          .then(() => {
+            ui.pwResetOtpSending = false;
+            const sender = window.PROGY_FIREBASE_CONFIG?.authDomain ? `noreply@${window.PROGY_FIREBASE_CONFIG.authDomain}` : 'Firebase';
+            ui.pwResetNotice = { kind: 'success', text: `If an account exists for ${email}, a reset link was sent from ${sender}. Check Inbox & Spam/Promotions.` };
+            showToast('Reset request sent!', 'success');
+            render();
+          })
+          .catch((err) => {
+            ui.pwResetOtpSending = false;
+            ui.pwResetNotice = { kind: 'error', text: err.message || 'Failed to send reset link.' };
+            render();
+          });
+        return;
+      }
       const otp = String(fd.get('otp') || '').replace(/\D/g, '');
       const newPassword = String(fd.get('newPassword') || '');
       const confirmPassword = String(fd.get('confirmPassword') || '');
@@ -4425,6 +4804,51 @@
       else data.addresses.unshift(addrObj);
       ui.selectedAddressId = addrObj.id;
       save(); showToast('Default address updated!', 'success'); render();
+    } else if (f.id === 'kitchen-hub-post-form') {
+      const title = String(fd.get('title') || '').trim();
+      const bodyText = String(fd.get('body') || '').trim();
+      const category = String(fd.get('category') || 'FESTIVE_SCHEME');
+      if (title.length < 2 || bodyText.length < 2) { showToast('Enter a title and details for your post.', 'error'); return; }
+      const me = findTeamMemberByEmail(currentUserEmail());
+      data.kitchenPosts = data.kitchenPosts || [];
+      data.kitchenPosts.unshift({
+        id: 'kp_' + Date.now(),
+        title,
+        body: bodyText,
+        category,
+        bannerUrl: ui.hubPostBanner || null,
+        authorName: isVerifiedOwner() ? 'Progy Owner' : (S.get().fullName || activeKitchen()?.ownerName || 'Kitchen Chef'),
+        authorRank: isVerifiedOwner() ? 'Permanent Owner' : (me?.rankTitle || (isPromotedAdmin() ? 'Admin' : 'Kitchen Team')),
+        authorEmail: currentUserEmail(),
+        kitchenName: isVerifiedOwner() ? 'All Branches' : (activeKitchen()?.name || 'Kitchen'),
+        status: 'PUBLISHED',
+        likes: 0,
+        createdAt: dateStr(),
+      });
+      ui.hubPostBanner = null;
+      save(); showToast('Posted to Kitchen Community Hub!', 'success'); render();
+    } else if (f.id === 'hub-add-member-form') {
+      if (!isPromotedAdmin()) { showToast('Admin access required.', 'error'); return; }
+      const name = String(fd.get('name') || '').trim();
+      const email = String(fd.get('email') || '').trim().toLowerCase();
+      const rankTitle = String(fd.get('rankTitle') || 'Branch Manager').trim();
+      let adminLevel = String(fd.get('adminLevel') || 'WORKER');
+      if (adminLevel === 'ADMIN' && !isVerifiedOwner()) adminLevel = 'MANAGER';
+      const rankScore = Math.max(1, Math.min(5, Number(fd.get('rankScore') || 3)));
+      if (name.length < 2 || !S.validateEmail(email)) { showToast('Enter a valid name and email.', 'error'); return; }
+      if (isPermanentOwnerEmail(email)) { showToast('Permanent Owner is already in the roster.', 'error'); return; }
+      data.teamMembers = data.teamMembers || [];
+      const existingIdx = data.teamMembers.findIndex((m) => m.email.toLowerCase() === email);
+      const record = {
+        id: existingIdx >= 0 ? data.teamMembers[existingIdx].id : ('tm_' + Date.now()),
+        name, email, role: 'KITCHEN', adminLevel, rankTitle, rankScore,
+        kitchenId: activeKitchen()?.id || data.kitchens[0]?.id || '',
+        branchId: activeBranch()?.id || data.branches[0]?.id || '',
+        kicked: false, permanent: false,
+      };
+      if (existingIdx >= 0) data.teamMembers[existingIdx] = record;
+      else data.teamMembers.push(record);
+      save(); showToast(`${name} added as ${adminLevel}!`, 'success'); render();
     }
   });
 
