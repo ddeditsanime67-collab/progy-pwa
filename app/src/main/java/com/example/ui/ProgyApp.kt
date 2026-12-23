@@ -48,10 +48,17 @@ fun ProgyApp() {
 
   val strings = remember(selectedLanguage) { ProgyStrings(selectedLanguage) }
 
+  val openLanguageSplash: () -> Unit = {
+    hasChosenLang = false
+  }
+
+  var emailVerifiedTick by remember { mutableIntStateOf(0) }
+
   CompositionLocalProvider(
     LocalAppLanguage provides selectedLanguage,
     LocalProgyStrings provides strings,
     LocalLanguageSwitcher provides onChangeLanguage,
+    LocalOpenLanguageSplash provides openLanguageSplash,
   ) {
     if (!hasChosenLang) {
       LanguageSplashScreen(onSelectLanguage = onChangeLanguage)
@@ -62,11 +69,116 @@ fun ProgyApp() {
           onChangeLanguage(if (selectedLanguage == AppLanguage.EN) AppLanguage.OR else AppLanguage.EN)
         })
       } else {
-        key(user.uid) {
-          AuthenticatedProgyShell(
-            user = user,
-            selectedLanguage = selectedLanguage,
-            onChangeLanguage = onChangeLanguage,
+        val isPasswordUnverified = remember(user.uid, user.isEmailVerified, emailVerifiedTick) {
+          user.providerData.any { it.providerId == "password" } && !user.isEmailVerified
+        }
+        if (isPasswordUnverified) {
+          EmailVerificationGateScreen(
+            email = user.email.orEmpty(),
+            onVerified = { emailVerifiedTick++ },
+            onSignOut = {
+              Firebase.auth.signOut()
+            },
+          )
+        } else {
+          key(user.uid) {
+            AuthenticatedProgyShell(
+              user = user,
+              selectedLanguage = selectedLanguage,
+              onChangeLanguage = onChangeLanguage,
+            )
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun EmailVerificationGateScreen(
+  email: String,
+  onVerified: () -> Unit,
+  onSignOut: () -> Unit,
+) {
+  val scope = rememberCoroutineScope()
+  var busy by remember { mutableStateOf(false) }
+  var statusMsg by remember { mutableStateOf<String?>(null) }
+  var isError by remember { mutableStateOf(false) }
+
+  Box(
+    modifier = Modifier.fillMaxSize().padding(24.dp),
+    contentAlignment = Alignment.Center,
+  ) {
+    Surface(
+      shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp),
+      color = com.example.ui.theme.PureWhite,
+      border = androidx.compose.foundation.BorderStroke(1.dp, com.example.ui.theme.Slate200),
+      modifier = Modifier.fillMaxWidth().widthIn(max = 460.dp),
+    ) {
+      Column(
+        modifier = Modifier.padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        com.example.ui.components.ProgyAnimatedEmblem(size = 84.dp, logoSize = 48.dp)
+        Text("Verify Your Email", style = MaterialTheme.typography.headlineSmall, color = com.example.ui.theme.Slate900)
+        Text(
+          "We sent a verification link to $email. Please open your inbox and tap the link, then click below to continue.",
+          style = MaterialTheme.typography.bodyMedium,
+          color = com.example.ui.theme.Slate600,
+        )
+        Button(
+          onClick = {
+            busy = true
+            statusMsg = null
+            Firebase.auth.currentUser?.reload()
+              ?.addOnSuccessListener {
+                busy = false
+                if (Firebase.auth.currentUser?.isEmailVerified == true) {
+                  onVerified()
+                } else {
+                  isError = true
+                  statusMsg = "Email not verified yet. Please click the link in your inbox and retry."
+                }
+              }
+              ?.addOnFailureListener { e ->
+                busy = false
+                isError = true
+                statusMsg = e.localizedMessage ?: "Unable to refresh status."
+              }
+          },
+          enabled = !busy,
+          modifier = Modifier.fillMaxWidth().height(48.dp),
+        ) {
+          Text(if (busy) "Checking…" else "I've Verified — Check Now")
+        }
+        OutlinedButton(
+          onClick = {
+            busy = true
+            statusMsg = null
+            scope.launch {
+              Firebase.auth.currentUser?.sendEmailVerification()
+                ?.addOnSuccessListener {
+                  busy = false
+                  isError = false
+                  statusMsg = "Verification email resent to $email!"
+                }
+                ?.addOnFailureListener { e ->
+                  busy = false
+                  isError = true
+                  statusMsg = e.localizedMessage ?: "Please wait a moment before resending."
+                }
+            }
+          },
+          enabled = !busy,
+          modifier = Modifier.fillMaxWidth(),
+        ) { Text("Resend Verification Email") }
+        TextButton(onClick = onSignOut) { Text("Sign Out / Switch Account") }
+        if (statusMsg != null) {
+          Text(
+            statusMsg.orEmpty(),
+            style = MaterialTheme.typography.bodySmall,
+            color = if (isError) com.example.ui.theme.Crimson600 else com.example.ui.theme.Emerald600,
           )
         }
       }

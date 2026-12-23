@@ -98,7 +98,8 @@ class ProgyAiAssistant {
       4. INGREDIENTS & QUESTIONS: Answer real-time questions about ingredients, sourcing, spice/oil level, and chef prep using the LIVE MENU metadata provided.
       5. BUDGET PERSISTENCE: If the user states or changes a budget, return it in `updatedBudget` so the app saves it permanently.
       6. ONLY recommend or add items whose exact IDs appear in the LIVE MENU. Never invent dishes or prices.
-      7. Populate `addToCartActions` ONLY when the user explicitly asks to add/order/build a meal right now. Keep `replyText` crisp, warm, and non-intrusive.
+      7. MULTI-BRANCH AWARENESS: When multi-branch mode is ON, prioritize dishes and freshness info from the active branch & kitchen. If the user asks about other branches/cities, summarize them accurately from the ACTIVE BRANCHES list.
+      8. Populate `addToCartActions` ONLY when the user explicitly asks to add/order/build a meal right now. Keep `replyText` crisp, warm, and non-intrusive.
       """.trimIndent()
     )
   }
@@ -166,6 +167,10 @@ class ProgyAiAssistant {
     menuItems: List<MenuItemDoc>,
     cartEntries: List<CartEntry>,
     recentHistory: List<AiChatMessage>,
+    multiBranchEnabled: Boolean = false,
+    branchName: String = "",
+    branchArea: String = "",
+    otherBranchesSummary: String = "",
   ): Result<AiFoodReply> {
     return try {
       val menuSummary = if (menuItems.isEmpty()) {
@@ -186,13 +191,30 @@ class ProgyAiAssistant {
       val historyLines = recentHistory.takeLast(6).joinToString("\n") {
         "${if (it.fromUser) "USER" else "CONCIERGE"}: ${it.text}"
       }
+      val langLabel = when (languageCode) {
+        "or" -> "Odia (ଓଡ଼ିଆ)"
+        "hi" -> "Hindi (हिन्दी)"
+        "te" -> "Telugu (తెలుగు)"
+        "bn" -> "Bengali (বাংলা)"
+        "sbp" -> "Sambalpuri (ସମ୍ବଲପୁରୀ)"
+        "ur" -> "Urdu (اردو)"
+        "sat" -> "Santali (Ol Chiki / Latin)"
+        else -> "English"
+      }
 
       val prompt = buildString {
         appendLine("CONCIERGE CONTEXT (ISOLATED FROM ORDER TRACKING & SUPPORT):")
-        appendLine("USER LANGUAGE: ${if (languageCode == "or") "Odia (ଓଡ଼ିଆ)" else "English"}")
+        appendLine("USER LANGUAGE: $langLabel")
         appendLine("TIME OF DAY: $timeOfDayLabel")
         appendLine("DELIVERY MODE: $dispatchMode")
         appendLine("LOCAL AREA / TASTE CONTEXT: $areaLabel")
+        appendLine("MULTI-BRANCH MODE: ${if (multiBranchEnabled) "ON" else "OFF"}")
+        if (multiBranchEnabled && branchName.isNotBlank()) {
+          appendLine("ACTIVE BRANCH: $branchName ($branchArea)")
+        }
+        if (multiBranchEnabled && otherBranchesSummary.isNotBlank()) {
+          appendLine("ALL ACTIVE BRANCHES: $otherBranchesSummary")
+        }
         appendLine("Remembered Budget: ${rememberedBudget?.let { "₹$it" } ?: "Not set yet"}")
         appendLine("Dietary Preference: $dietaryPref")
         appendLine("Nearest Active Kitchen: $kitchenName")

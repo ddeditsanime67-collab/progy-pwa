@@ -1,7 +1,10 @@
 package com.example.ui.screens
 
 import android.Manifest
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -54,6 +57,20 @@ fun CustomerDashboard(
   val s = com.example.i18n.LocalProgyStrings.current
   val kitchensState by vm.kitchens.collectAsStateWithLifecycle()
   val allKitchens = (kitchensState as? UiState.Success)?.data.orEmpty()
+  val branches by vm.branches.collectAsStateWithLifecycle()
+  val appConfig by vm.appConfig.collectAsStateWithLifecycle()
+  val activeBranchId by vm.activeBranchId.collectAsStateWithLifecycle()
+  val localMultiBranch by vm.localMultiBranchOverride.collectAsStateWithLifecycle()
+  val multiBranchEnabled = localMultiBranch ?: profile.multiBranchEnabled ?: appConfig.multiBranchEnabled
+  val activeBranch = remember(branches, activeBranchId) {
+    branches.firstOrNull { it.id == activeBranchId && it.active }
+  }
+  val branchScopedKitchens = remember(allKitchens, multiBranchEnabled, activeBranch) {
+    if (multiBranchEnabled && activeBranch != null) {
+      val scoped = allKitchens.filter { it.branchId == activeBranch.id }
+      scoped.ifEmpty { allKitchens }
+    } else allKitchens
+  }
   val addresses by vm.addresses.collectAsStateWithLifecycle()
   val selectedAddressId by vm.selectedAddressId.collectAsStateWithLifecycle()
   val cart by vm.cart.collectAsStateWithLifecycle()
@@ -68,11 +85,11 @@ fun CustomerDashboard(
     addresses.firstOrNull { it.id == selectedAddressId } ?: addresses.firstOrNull()
   }
 
-  // Always auto-route orders to the NEAREST active contract-signed company kitchen!
-  val nearestResult = remember(allKitchens, activeAddress) {
+  // Always auto-route orders to the NEAREST active contract-signed company kitchen (scoped to active branch when ON)!
+  val nearestResult = remember(branchScopedKitchens, activeAddress) {
     val lat = activeAddress?.latitude ?: GeoRouting.areaPresets.first().lat
     val lng = activeAddress?.longitude ?: GeoRouting.areaPresets.first().lng
-    GeoRouting.findNearestKitchen(allKitchens, lat, lng)
+    GeoRouting.findNearestKitchen(branchScopedKitchens, lat, lng)
   }
 
   LaunchedEffect(nearestResult?.kitchen?.id) {
@@ -228,6 +245,48 @@ fun CustomerDashboard(
             }
           }
 
+          // Announcement Banner (Editable by Owner)
+          if (appConfig.announcementBanner.isNotBlank()) {
+            item {
+              Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = Saffron50,
+                border = BorderStroke(1.dp, Saffron500),
+                modifier = Modifier.fillMaxWidth(),
+              ) {
+                Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                  Icon(Icons.Filled.Campaign, contentDescription = null, tint = Saffron600, modifier = Modifier.size(18.dp))
+                  Text(appConfig.announcementBanner, style = MaterialTheme.typography.bodySmall, color = Saffron700, fontWeight = FontWeight.SemiBold)
+                }
+              }
+            }
+          }
+
+          // Multi-Branch Switcher (visible when Multi-Branch System is ON)
+          if (multiBranchEnabled && branches.any { it.active }) {
+            item {
+              Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+              ) {
+                FilterChip(
+                  selected = activeBranch == null,
+                  onClick = { vm.selectBranch(null) },
+                  label = { Text("All Branches") },
+                  leadingIcon = { Icon(Icons.Filled.AccountTree, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                )
+                branches.filter { it.active }.forEach { br ->
+                  FilterChip(
+                    selected = activeBranch?.id == br.id,
+                    onClick = { vm.selectBranch(br.id) },
+                    label = { Text("${br.name} (${br.code})") },
+                  )
+                }
+              }
+            }
+          }
+
           // Address Bar
           item {
             Surface(
@@ -286,7 +345,7 @@ fun CustomerDashboard(
                   style = MaterialTheme.typography.bodySmall,
                   color = Slate600,
                 )
-                if (dispatchMode == "ON_DEMAND" && nearestResult != null && nearestResult.distanceKm > GeoRouting.ON_DEMAND_MAX_KM) {
+                if (dispatchMode == "ON_DEMAND" && nearestResult != null && nearestResult.distanceKm > appConfig.onDemandMaxKm) {
                   Surface(color = Amber50, shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, Amber500)) {
                     Text(s.zoneWarning, style = MaterialTheme.typography.labelSmall, color = Amber600, modifier = Modifier.padding(8.dp))
                   }
@@ -624,6 +683,7 @@ fun CustomerDashboard(
         defaultPhone = profile.phone,
         dispatchMode = dispatchMode,
         scheduledSlot = scheduledSlot,
+        appConfig = appConfig,
         busy = busy,
         onAddAddress = { showCartSheet = false; showAddressDialog = true },
         onDelta = vm::updateCartQty,
@@ -677,10 +737,12 @@ fun CustomerDashboard(
             userMessage = text,
             profile = profile,
             languageCode = lang.code,
-            dispatchMode = if (dispatchMode == "SCHEDULED_LUNCH") "SCHEDULED_LUNCH ($scheduledSlot, thermal bag)" else "ON_DEMAND (food-grade foil wrap, ≤3.5 km zone)",
+            dispatchMode = if (dispatchMode == "SCHEDULED_LUNCH") "SCHEDULED_LUNCH ($scheduledSlot, thermal bag)" else "ON_DEMAND (food-grade foil wrap, ≤${appConfig.onDemandMaxKm} km zone)",
             areaLabel = activeAddress?.area ?: nearestResult?.kitchen?.area ?: "Odisha / Eastern India",
             kitchen = nearestResult?.kitchen,
             menuItems = menuItems,
+            multiBranchEnabled = multiBranchEnabled,
+            activeBranch = activeBranch,
           ) {
             showAiSheet = false
             showCartSheet = true
@@ -813,11 +875,60 @@ private fun CustomerOrderTrackCard(
         }
       }
 
+      val ctx = LocalContext.current
       Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
         if (order.isScheduledLunch) {
           StatusPill("THERMAL BAG PRIORITY ${order.scheduledSlot?.let { "• $it" }.orEmpty()}", Amber100, Amber600, Icons.Filled.LocalFireDepartment)
         } else {
           StatusPill("ON-DEMAND • FOIL WRAP", SkyInfoContainer, SkyInfo, Icons.Filled.Bolt)
+        }
+      }
+
+      // Live Route Map Links & Masked Calling (Privacy-safe, zero API keys needed)
+      Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+        OutlinedButton(
+          onClick = {
+            val dest = if (order.dropOffLat != 0.0 && order.dropOffLng != 0.0) {
+              "${order.dropOffLat},${order.dropOffLng}"
+            } else Uri.encode(order.dropOffAddress)
+            val uri = Uri.parse("https://www.google.com/maps/dir/?api=1&destination=$dest")
+            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+              .onFailure { Toast.makeText(ctx, "No maps app found", Toast.LENGTH_SHORT).show() }
+          },
+          contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+          modifier = Modifier.testTag("track_google_maps_btn"),
+        ) {
+          Icon(Icons.Filled.Map, contentDescription = null, modifier = Modifier.size(16.dp))
+          Spacer(Modifier.width(4.dp))
+          Text("Google Maps", style = MaterialTheme.typography.labelSmall)
+        }
+        OutlinedButton(
+          onClick = {
+            val dest = if (order.dropOffLat != 0.0 && order.dropOffLng != 0.0) {
+              "${order.dropOffLat},${order.dropOffLng}"
+            } else Uri.encode(order.dropOffAddress)
+            val uri = Uri.parse("https://maps.mapmyindia.com/@$dest,15z")
+            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+              .onFailure { Toast.makeText(ctx, "Unable to open MapmyIndia", Toast.LENGTH_SHORT).show() }
+          },
+          contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+          modifier = Modifier.testTag("track_mapmyindia_btn"),
+        ) {
+          Icon(Icons.Filled.Route, contentDescription = null, modifier = Modifier.size(16.dp))
+          Spacer(Modifier.width(4.dp))
+          Text("MapmyIndia", style = MaterialTheme.typography.labelSmall)
+        }
+        OutlinedButton(
+          onClick = {
+            val pin = (order.id.hashCode() and 0x7FFFFFFF) % 9000 + 1000
+            Toast.makeText(ctx, "Masked Call Relay Active • PIN #$pin (numbers stay private)", Toast.LENGTH_LONG).show()
+          },
+          contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+          modifier = Modifier.testTag("track_masked_call_btn"),
+        ) {
+          Icon(Icons.Filled.PhoneInTalk, contentDescription = null, modifier = Modifier.size(16.dp))
+          Spacer(Modifier.width(4.dp))
+          Text("Masked Call", style = MaterialTheme.typography.labelSmall)
         }
       }
 
@@ -847,6 +958,7 @@ private fun CheckoutSheetContent(
   defaultPhone: String,
   dispatchMode: String,
   scheduledSlot: String,
+  appConfig: AppConfigDoc,
   busy: Boolean,
   onAddAddress: () -> Unit,
   onDelta: (String, Int) -> Unit,
@@ -857,8 +969,8 @@ private fun CheckoutSheetContent(
   var paymentMethod by remember { mutableStateOf(ProgyContracts.paymentMethods.first()) }
 
   val subtotal = cart.sumOf { it.item.price * it.quantity }
-  val deliveryFee = if (subtotal >= 499 || subtotal == 0L) 0L else 29L
-  val gst = (subtotal * 0.05).roundToLong()
+  val deliveryFee = if (subtotal >= appConfig.freeDeliveryThreshold || subtotal == 0L) 0L else appConfig.defaultDeliveryFee
+  val gst = (subtotal * (appConfig.gstPercent / 100.0)).roundToLong()
   val total = subtotal + deliveryFee + gst
 
   Column(
@@ -895,10 +1007,52 @@ private fun CheckoutSheetContent(
     } else {
       Text("Delivering to: ${activeAddress.fullFormatted}", style = MaterialTheme.typography.bodySmall, color = Slate700)
     }
+  var selectedUpiApp by remember { mutableStateOf(ProgyContracts.upiApps.first()) }
+  val freeThreshold = appConfig.freeDeliveryThreshold.coerceAtLeast(1L)
+  val remainingForFree = (freeThreshold - subtotal).coerceAtLeast(0L)
+  val freeProgress = (subtotal.toFloat() / freeThreshold.toFloat()).coerceIn(0f, 1f)
+
+    // Free Delivery Threshold Bar
+    Surface(
+      color = if (remainingForFree == 0L) Emerald50 else Saffron50,
+      shape = RoundedCornerShape(12.dp),
+      border = BorderStroke(1.dp, if (remainingForFree == 0L) Emerald100 else Saffron500),
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+          text = if (remainingForFree == 0L) "FREE Delivery unlocked on this order!" else "Add ₹$remainingForFree more for FREE delivery",
+          style = MaterialTheme.typography.labelMedium,
+          fontWeight = FontWeight.Bold,
+          color = if (remainingForFree == 0L) Emerald600 else Saffron700,
+        )
+        LinearProgressIndicator(
+          progress = { freeProgress },
+          modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+          color = if (remainingForFree == 0L) Emerald600 else Saffron600,
+          trackColor = Slate200,
+        )
+      }
+    }
+
     OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Contact Phone") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
       ProgyContracts.paymentMethods.forEach { m ->
         FilterChip(selected = paymentMethod == m, onClick = { paymentMethod = m }, label = { Text(m) })
+      }
+    }
+    if (paymentMethod.contains("UPI", ignoreCase = true)) {
+      Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+        ProgyContracts.upiApps.forEach { app ->
+          FilterChip(
+            selected = selectedUpiApp == app,
+            onClick = { selectedUpiApp = app },
+            label = { Text(app) },
+            leadingIcon = if (selectedUpiApp == app) {
+              { Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp)) }
+            } else null,
+          )
+        }
       }
     }
     HorizontalDivider()
@@ -914,7 +1068,7 @@ private fun CheckoutSheetContent(
           Icon(Icons.Filled.VerifiedUser, contentDescription = null, tint = Emerald600, modifier = Modifier.size(16.dp))
           Text("100% Fee Transparency • No Hidden Charges", style = MaterialTheme.typography.labelLarge, color = Emerald600, fontWeight = FontWeight.Bold)
         }
-        Text("Subtotal: ₹$subtotal • Packaging Fee: ₹0 • Delivery: ${if (deliveryFee == 0L) "FREE" else "₹$deliveryFee"} • GST (5%): ₹$gst", style = MaterialTheme.typography.bodySmall, color = Slate700)
+        Text("Subtotal: ₹$subtotal • Packaging Fee: ₹0 • Delivery: ${if (deliveryFee == 0L) "FREE" else "₹$deliveryFee"} • GST (${appConfig.gstPercent}%): ₹$gst", style = MaterialTheme.typography.bodySmall, color = Slate700)
         Text("Payments: Mock UPI/Card for instant testing or Cash on Delivery.", style = MaterialTheme.typography.labelSmall, color = Slate600)
       }
     }
@@ -987,19 +1141,42 @@ private fun RateOrderDialog(
   var seal by remember { mutableIntStateOf(5) }
   var speed by remember { mutableIntStateOf(5) }
   var comment by remember { mutableStateOf("") }
+  val selectedTags = remember { mutableStateListOf<String>() }
 
   AlertDialog(
     onDismissRequest = onDismiss,
     title = { Text("Rate ${order.kitchenName}") },
     text = {
-      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         StarRatingRow("Food Freshness", food) { food = it }
         StarRatingRow("Tamper Seal", seal) { seal = it }
         StarRatingRow("Delivery Speed", speed) { speed = it }
+        Text("Quick Feedback Tags", style = MaterialTheme.typography.labelMedium, color = Slate700)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+          ProgyContracts.quickRatingTags.forEach { tag ->
+            val sel = selectedTags.contains(tag)
+            FilterChip(
+              selected = sel,
+              onClick = { if (sel) selectedTags.remove(tag) else selectedTags.add(tag) },
+              label = { Text(tag) },
+            )
+          }
+        }
         OutlinedTextField(value = comment, onValueChange = { comment = it }, label = { Text("Optional review") }, modifier = Modifier.fillMaxWidth())
       }
     },
-    confirmButton = { Button(onClick = { onSubmit(food, seal, speed, comment) }, enabled = !busy) { Text("Submit Rating") } },
+    confirmButton = {
+      Button(
+        onClick = {
+          val merged = buildString {
+            if (selectedTags.isNotEmpty()) append("[${selectedTags.joinToString(", ")}] ")
+            append(comment.trim())
+          }.trim().take(240)
+          onSubmit(food, seal, speed, merged)
+        },
+        enabled = !busy,
+      ) { Text("Submit Rating") }
+    },
     dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
   )
 }

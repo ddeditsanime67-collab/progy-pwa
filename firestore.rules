@@ -66,7 +66,41 @@ service cloud.firestore {
         && (!('progyNetworkOptIn' in data) || data.progyNetworkOptIn is bool)
         && (!('contactEmail' in data) || (data.contactEmail is string && data.contactEmail.size() <= 160))
         && (!('brandName' in data) || (data.brandName is string && data.brandName.size() <= 80))
+        && (!('multiBranchEnabled' in data) || data.multiBranchEnabled is bool)
+        && (!('activeBranchId' in data) || (data.activeBranchId is string && data.activeBranchId.size() <= 128))
         && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBranch(data) {
+      return data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && data.code is string && data.code.size() >= 2 && data.code.size() <= 24
+        && data.area is string && data.area.size() >= 2 && data.area.size() <= 100
+        && data.city is string && data.city.size() >= 2 && data.city.size() <= 80
+        && data.pinCode is string && data.pinCode.size() >= 4 && data.pinCode.size() <= 12
+        && data.address is string && data.address.size() <= 240
+        && data.phone is string && data.phone.size() <= 24
+        && data.managerName is string && data.managerName.size() <= 80
+        && data.managerEmail is string && data.managerEmail.size() <= 160
+        && data.openHours is string && data.openHours.size() <= 80
+        && data.latitude is number && data.latitude >= -90 && data.latitude <= 90
+        && data.longitude is number && data.longitude >= -180 && data.longitude <= 180
+        && data.active is bool
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAppConfig(data) {
+      return data.appBrandName is string && data.appBrandName.size() >= 1 && data.appBrandName.size() <= 60
+        && data.announcementBanner is string && data.announcementBanner.size() <= 240
+        && data.multiBranchEnabled is bool
+        && data.defaultDeliveryFee is int && data.defaultDeliveryFee >= 0 && data.defaultDeliveryFee <= 2000
+        && data.freeDeliveryThreshold is int && data.freeDeliveryThreshold >= 0 && data.freeDeliveryThreshold <= 50000
+        && data.gstPercent is int && data.gstPercent >= 0 && data.gstPercent <= 40
+        && data.onDemandMaxKm is number && data.onDemandMaxKm >= 0.5 && data.onDemandMaxKm <= 100
+        && data.supportEmail is string && data.supportEmail.size() <= 160
+        && data.supportPhone is string && data.supportPhone.size() <= 24
+        && data.refundPolicyText is string && data.refundPolicyText.size() <= 500
         && isValidTimestamp(data.updatedAt);
     }
 
@@ -117,6 +151,7 @@ service cloud.firestore {
         && data.active is bool
         && (!('fssaiCertBase64' in data) || (data.fssaiCertBase64 is string && data.fssaiCertBase64.size() <= 350000))
         && (!('fssaiVerifiedStatus' in data) || data.fssaiVerifiedStatus in ['PENDING', 'VERIFIED', 'FLAGGED'])
+        && (!('branchId' in data) || (data.branchId is string && data.branchId.size() <= 128))
         && isValidTimestamp(data.createdAt)
         && isValidTimestamp(data.updatedAt);
     }
@@ -137,6 +172,7 @@ service cloud.firestore {
         && (!('dailySpecial' in data) || data.dailySpecial is bool)
         && (!('availableDate' in data) || (data.availableDate is string && data.availableDate.size() <= 30))
         && (!('stockCount' in data) || (data.stockCount is int && data.stockCount >= 0 && data.stockCount <= 10000))
+        && (!('branchId' in data) || (data.branchId is string && data.branchId.size() <= 128))
         && isValidTimestamp(data.createdAt)
         && isValidTimestamp(data.updatedAt);
     }
@@ -199,6 +235,7 @@ service cloud.firestore {
         && (!('thermalProtocol' in data) || data.thermalProtocol in ['FOIL_WRAP_TIGHT_ZONE', 'THERMAL_BAG_PRIORITY'])
         && (!('foilWrapVerified' in data) || data.foilWrapVerified is bool)
         && (!('scheduledSlot' in data) || (data.scheduledSlot is string && data.scheduledSlot.size() <= 60))
+        && (!('branchId' in data) || (data.branchId is string && data.branchId.size() <= 128))
         && isValidTimestamp(data.createdAt)
         && isValidTimestamp(data.updatedAt);
     }
@@ -280,7 +317,8 @@ service cloud.firestore {
 
     function canUpdateOrder(role, data, prev) {
       let changed = data.diff(prev).affectedKeys();
-      return (role == 'KITCHEN' && isValidKitchenOrderUpdate(data, prev, changed))
+      return (isOwner() && isValidOrderStatus(data.status) && changed.hasOnly(['status', 'batchId', 'tempCheck', 'tamperSealCode', 'foilWrapVerified', 'branchId', 'deliveryPartnerName', 'updatedAt']))
+        || (role == 'KITCHEN' && isValidKitchenOrderUpdate(data, prev, changed))
         || (role == 'DELIVERY' && isValidDeliveryOrderUpdate(data, prev, changed))
         || (role == 'CUSTOMER' && isValidCustomerRatingUpdate(data, prev, changed));
     }
@@ -298,7 +336,7 @@ service cloud.firestore {
           || (isValidPublicRole(incoming().role))
         )
         && incoming().keys().hasAll(['userId', 'email', 'displayName', 'phone', 'role', 'createdAt', 'updatedAt'])
-        && incoming().keys().hasOnly(['userId', 'email', 'displayName', 'phone', 'role', 'rank', 'kitchenId', 'preferredBudget', 'dietaryPref', 'selectedLanguage', 'progyNetworkOptIn', 'contactEmail', 'brandName', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['userId', 'email', 'displayName', 'phone', 'role', 'rank', 'kitchenId', 'preferredBudget', 'dietaryPref', 'selectedLanguage', 'progyNetworkOptIn', 'contactEmail', 'brandName', 'multiBranchEnabled', 'activeBranchId', 'createdAt', 'updatedAt'])
         && isValidUserProfile(incoming(), userId);
 
       // Non-owners can NEVER change their role or rank; Owner can manage roles, ranks, & kitchen assignments
@@ -309,11 +347,11 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && (
           (isOwner()
-            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'role', 'rank', 'kitchenId', 'preferredBudget', 'dietaryPref', 'selectedLanguage', 'progyNetworkOptIn', 'contactEmail', 'brandName', 'updatedAt']))
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'role', 'rank', 'kitchenId', 'preferredBudget', 'dietaryPref', 'selectedLanguage', 'progyNetworkOptIn', 'contactEmail', 'brandName', 'multiBranchEnabled', 'activeBranchId', 'updatedAt']))
           || (request.auth.uid == userId
             && incoming().role == existing().role
             && (!('rank' in incoming()) ? !('rank' in existing()) : ('rank' in existing() && incoming().rank == existing().rank))
-            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'kitchenId', 'preferredBudget', 'dietaryPref', 'selectedLanguage', 'progyNetworkOptIn', 'contactEmail', 'brandName', 'updatedAt']))
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'kitchenId', 'preferredBudget', 'dietaryPref', 'selectedLanguage', 'progyNetworkOptIn', 'contactEmail', 'brandName', 'multiBranchEnabled', 'activeBranchId', 'updatedAt']))
         );
 
       allow delete: if false;
@@ -371,7 +409,7 @@ service cloud.firestore {
         && isValidId(kitchenId)
         && (isOwner() || incoming().ownerUid == request.auth.uid)
         && incoming().keys().hasAll(['ownerUid', 'name', 'ownerName', 'phone', 'hygieneId', 'pickupAddress', 'area', 'pinCode', 'latitude', 'longitude', 'specialty', 'contractSigned', 'signature', 'rating', 'ratingCount', 'etaMinutes', 'active', 'createdAt', 'updatedAt'])
-        && incoming().keys().hasOnly(['ownerUid', 'name', 'ownerName', 'phone', 'hygieneId', 'pickupAddress', 'area', 'pinCode', 'latitude', 'longitude', 'specialty', 'contractSigned', 'signature', 'rating', 'ratingCount', 'etaMinutes', 'active', 'fssaiCertBase64', 'fssaiVerifiedStatus', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['ownerUid', 'name', 'ownerName', 'phone', 'hygieneId', 'pickupAddress', 'area', 'pinCode', 'latitude', 'longitude', 'specialty', 'contractSigned', 'signature', 'rating', 'ratingCount', 'etaMinutes', 'active', 'fssaiCertBase64', 'fssaiVerifiedStatus', 'branchId', 'createdAt', 'updatedAt'])
         && isValidKitchen(incoming());
 
       allow update: if isSignedIn()
@@ -382,7 +420,7 @@ service cloud.firestore {
           isOwner()
           || (hasRole('KITCHEN') && existing().ownerUid == request.auth.uid
             && incoming().ownerUid == existing().ownerUid
-            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'ownerName', 'phone', 'hygieneId', 'pickupAddress', 'area', 'pinCode', 'latitude', 'longitude', 'specialty', 'contractSigned', 'signature', 'etaMinutes', 'active', 'fssaiCertBase64', 'updatedAt']))
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'ownerName', 'phone', 'hygieneId', 'pickupAddress', 'area', 'pinCode', 'latitude', 'longitude', 'specialty', 'contractSigned', 'signature', 'etaMinutes', 'active', 'fssaiCertBase64', 'branchId', 'updatedAt']))
           || (hasRole('CUSTOMER')
             && incoming().ownerUid == existing().ownerUid
             && incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'ratingCount', 'updatedAt']))
@@ -399,7 +437,7 @@ service cloud.firestore {
           && exists(/databases/$(database)/documents/kitchens/$(kitchenId))
           && (isOwner() || (incoming().ownerUid == request.auth.uid && get(/databases/$(database)/documents/kitchens/$(kitchenId)).data.ownerUid == request.auth.uid))
           && incoming().keys().hasAll(['kitchenId', 'ownerUid', 'name', 'description', 'price', 'veg', 'category', 'prepTimeMinutes', 'sourcedFrom', 'chefName', 'fssaiBatchId', 'available', 'createdAt', 'updatedAt'])
-          && incoming().keys().hasOnly(['kitchenId', 'ownerUid', 'name', 'description', 'price', 'veg', 'category', 'prepTimeMinutes', 'sourcedFrom', 'chefName', 'fssaiBatchId', 'available', 'dailySpecial', 'availableDate', 'stockCount', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['kitchenId', 'ownerUid', 'name', 'description', 'price', 'veg', 'category', 'prepTimeMinutes', 'sourcedFrom', 'chefName', 'fssaiBatchId', 'available', 'dailySpecial', 'availableDate', 'stockCount', 'branchId', 'createdAt', 'updatedAt'])
           && isValidMenuItem(incoming(), kitchenId);
 
         allow update: if (hasRole('KITCHEN') || isOwner())
@@ -409,7 +447,7 @@ service cloud.firestore {
           && incoming().ownerUid == existing().ownerUid
           && incoming().kitchenId == existing().kitchenId
           && incoming().createdAt == existing().createdAt
-          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'price', 'veg', 'category', 'prepTimeMinutes', 'sourcedFrom', 'chefName', 'fssaiBatchId', 'available', 'dailySpecial', 'availableDate', 'stockCount', 'updatedAt']);
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'price', 'veg', 'category', 'prepTimeMinutes', 'sourcedFrom', 'chefName', 'fssaiBatchId', 'available', 'dailySpecial', 'availableDate', 'stockCount', 'branchId', 'updatedAt']);
 
         allow delete: if isValidId(itemId) && (isOwner() || (hasRole('KITCHEN') && existing().ownerUid == request.auth.uid));
       }
@@ -464,7 +502,7 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/kitchens/$(incoming().kitchenId))
         && get(/databases/$(database)/documents/kitchens/$(incoming().kitchenId)).data.ownerUid == incoming().kitchenOwnerUid
         && incoming().keys().hasAll(['customerUid', 'customerName', 'customerPhone', 'kitchenId', 'kitchenName', 'kitchenOwnerUid', 'itemNames', 'itemsCount', 'subtotal', 'deliveryFee', 'gst', 'total', 'paymentMethod', 'pickupAddress', 'dropOffAddress', 'dropOffPinCode', 'dropOffLat', 'dropOffLng', 'distanceKm', 'status', 'tamperSealCode', 'sealVerified', 'batchId', 'tempCheck', 'createdAt', 'updatedAt'])
-        && incoming().keys().hasOnly(['customerUid', 'customerName', 'customerPhone', 'kitchenId', 'kitchenName', 'kitchenOwnerUid', 'deliveryPartnerUid', 'deliveryPartnerName', 'itemNames', 'itemsCount', 'subtotal', 'deliveryFee', 'gst', 'total', 'paymentMethod', 'pickupAddress', 'dropOffAddress', 'dropOffPinCode', 'dropOffLat', 'dropOffLng', 'distanceKm', 'status', 'tamperSealCode', 'sealVerified', 'batchId', 'tempCheck', 'foodRating', 'sealRating', 'speedRating', 'ratingComment', 'dispatchMode', 'thermalProtocol', 'foilWrapVerified', 'scheduledSlot', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['customerUid', 'customerName', 'customerPhone', 'kitchenId', 'kitchenName', 'kitchenOwnerUid', 'deliveryPartnerUid', 'deliveryPartnerName', 'itemNames', 'itemsCount', 'subtotal', 'deliveryFee', 'gst', 'total', 'paymentMethod', 'pickupAddress', 'dropOffAddress', 'dropOffPinCode', 'dropOffLat', 'dropOffLng', 'distanceKm', 'status', 'tamperSealCode', 'sealVerified', 'batchId', 'tempCheck', 'foodRating', 'sealRating', 'speedRating', 'ratingComment', 'dispatchMode', 'thermalProtocol', 'foilWrapVerified', 'scheduledSlot', 'branchId', 'createdAt', 'updatedAt'])
         && isValidOrder(incoming());
 
       allow update: if isSignedIn()
@@ -562,6 +600,40 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
 
       allow delete: if false;
+    }
+
+    // ---- 7. Multi-Branch Locations (Owner Editable, All Signed-In Read) ----
+    match /branches/{branchId} {
+      allow get: if isSignedIn() && isValidId(branchId);
+      allow list: if isSignedIn();
+
+      allow create: if isOwner()
+        && isValidId(branchId)
+        && incoming().keys().hasAll(['name', 'code', 'area', 'city', 'pinCode', 'address', 'phone', 'managerName', 'managerEmail', 'openHours', 'latitude', 'longitude', 'active', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['name', 'code', 'area', 'city', 'pinCode', 'address', 'phone', 'managerName', 'managerEmail', 'openHours', 'latitude', 'longitude', 'active', 'createdAt', 'updatedAt'])
+        && isValidBranch(incoming());
+
+      allow update: if isOwner()
+        && isValidId(branchId)
+        && isValidBranch(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'code', 'area', 'city', 'pinCode', 'address', 'phone', 'managerName', 'managerEmail', 'openHours', 'latitude', 'longitude', 'active', 'updatedAt']);
+
+      allow delete: if isOwner() && isValidId(branchId);
+    }
+
+    // ---- 8. Global Editable App Config (Owner Editable, All Signed-In Read) ----
+    match /appConfig/{configId} {
+      allow get: if isSignedIn() && isValidId(configId);
+      allow list: if isSignedIn();
+
+      allow create, update: if isOwner()
+        && isValidId(configId)
+        && incoming().keys().hasAll(['appBrandName', 'announcementBanner', 'multiBranchEnabled', 'defaultDeliveryFee', 'freeDeliveryThreshold', 'gstPercent', 'onDemandMaxKm', 'supportEmail', 'supportPhone', 'refundPolicyText', 'updatedAt'])
+        && incoming().keys().hasOnly(['appBrandName', 'announcementBanner', 'multiBranchEnabled', 'defaultDeliveryFee', 'freeDeliveryThreshold', 'gstPercent', 'onDemandMaxKm', 'supportEmail', 'supportPhone', 'refundPolicyText', 'updatedAt'])
+        && isValidAppConfig(incoming());
+
+      allow delete: if isOwner() && isValidId(configId);
     }
   }
 }

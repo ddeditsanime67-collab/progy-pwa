@@ -23,6 +23,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.AppConfigDoc
 import com.example.data.GeoRouting
 import com.example.data.UserProfile
 import com.example.i18n.AppLanguage
@@ -50,8 +51,23 @@ fun SettingsBoardScreen(
   val switchLang = LocalLanguageSwitcher.current
   val openLanguageSplash = LocalOpenLanguageSplash.current
   val addresses by vm.addresses.collectAsStateWithLifecycle()
+  val branches by vm.branches.collectAsStateWithLifecycle()
+  val appConfig by vm.appConfig.collectAsStateWithLifecycle()
+  val activeBranchId by vm.activeBranchId.collectAsStateWithLifecycle()
+  val localMultiBranch by vm.localMultiBranchOverride.collectAsStateWithLifecycle()
+  val multiBranchEnabled = localMultiBranch ?: profile.multiBranchEnabled ?: appConfig.multiBranchEnabled
   val busy by vm.busy.collectAsStateWithLifecycle()
   val primaryAddress = addresses.firstOrNull()
+
+  var cfgBrand by remember(appConfig.appBrandName) { mutableStateOf(appConfig.appBrandName) }
+  var cfgBanner by remember(appConfig.announcementBanner) { mutableStateOf(appConfig.announcementBanner) }
+  var cfgFee by remember(appConfig.defaultDeliveryFee) { mutableStateOf(appConfig.defaultDeliveryFee.toString()) }
+  var cfgFreeMin by remember(appConfig.freeDeliveryThreshold) { mutableStateOf(appConfig.freeDeliveryThreshold.toString()) }
+  var cfgGst by remember(appConfig.gstPercent) { mutableStateOf(appConfig.gstPercent.toString()) }
+  var cfgMaxKm by remember(appConfig.onDemandMaxKm) { mutableStateOf(appConfig.onDemandMaxKm.toString()) }
+  var cfgSupportEmail by remember(appConfig.supportEmail) { mutableStateOf(appConfig.supportEmail) }
+  var cfgSupportPhone by remember(appConfig.supportPhone) { mutableStateOf(appConfig.supportPhone) }
+  var cfgPolicy by remember(appConfig.refundPolicyText) { mutableStateOf(appConfig.refundPolicyText) }
 
   var displayName by remember(profile.id) { mutableStateOf(profile.displayName) }
   var brandName by remember(profile.id) { mutableStateOf(profile.brandName.orEmpty()) }
@@ -233,6 +249,108 @@ fun SettingsBoardScreen(
             Icon(Icons.Filled.Language, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
             Text("Open Language & Welcome Screen")
+          }
+        }
+      }
+
+      // 2b. Multi-Branch System Toggle & Active Branch Selector
+      Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = PureWhite,
+        border = BorderStroke(1.dp, if (multiBranchEnabled) Saffron500 else Slate200),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
+              Icon(Icons.Filled.AccountTree, contentDescription = null, tint = Saffron600)
+              Column {
+                Text("Multi-Branch System", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Slate900)
+                Text("Manage & switch kitchens, daily menus, and Gemini AI per branch", style = MaterialTheme.typography.bodySmall, color = Slate500)
+              }
+            }
+            Switch(
+              checked = multiBranchEnabled,
+              onCheckedChange = { vm.setMultiBranchEnabled(it) },
+              modifier = Modifier.testTag("settings_multibranch_switch"),
+            )
+          }
+          if (multiBranchEnabled) {
+            Text("Active Branch (${branches.count { it.active }} active)", style = MaterialTheme.typography.labelLarge, color = Slate700)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+              FilterChip(
+                selected = activeBranchId.isNullOrBlank(),
+                onClick = { vm.selectBranch(null) },
+                label = { Text("All Branches") },
+              )
+              branches.filter { it.active }.forEach { br ->
+                FilterChip(
+                  selected = activeBranchId == br.id,
+                  onClick = { vm.selectBranch(br.id) },
+                  label = { Text("${br.name} (${br.code})") },
+                )
+              }
+            }
+          }
+        }
+      }
+
+      // 2c. Owner Global Editable App Config (Everything Changeable Anytime)
+      if (vm.isOwnerEmail) {
+        Surface(
+          shape = RoundedCornerShape(18.dp),
+          color = PureWhite,
+          border = BorderStroke(1.dp, Emerald500.copy(alpha = 0.5f)),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              Icon(Icons.Filled.Tune, contentDescription = null, tint = Emerald600)
+              Text("Owner Global Editable Controls", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Slate900)
+            }
+            Text("Edit app brand, banner, fees, GST, delivery zone & policy anytime.", style = MaterialTheme.typography.bodySmall, color = Slate500)
+            OutlinedTextField(value = cfgBrand, onValueChange = { cfgBrand = it }, label = { Text("App Brand Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = cfgBanner, onValueChange = { cfgBanner = it }, label = { Text("Home Announcement Banner") }, modifier = Modifier.fillMaxWidth())
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              OutlinedTextField(value = cfgFee, onValueChange = { cfgFee = it.filter(Char::isDigit) }, label = { Text("Delivery ₹") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
+              OutlinedTextField(value = cfgFreeMin, onValueChange = { cfgFreeMin = it.filter(Char::isDigit) }, label = { Text("Free Over ₹") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              OutlinedTextField(value = cfgGst, onValueChange = { cfgGst = it.filter(Char::isDigit) }, label = { Text("GST %") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
+              OutlinedTextField(value = cfgMaxKm, onValueChange = { cfgMaxKm = it }, label = { Text("On-Demand km") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
+            }
+            OutlinedTextField(value = cfgSupportEmail, onValueChange = { cfgSupportEmail = it }, label = { Text("Support Email") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = cfgSupportPhone, onValueChange = { cfgSupportPhone = it }, label = { Text("Support Phone") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = cfgPolicy, onValueChange = { cfgPolicy = it }, label = { Text("Strict Refund Policy Notice") }, modifier = Modifier.fillMaxWidth())
+            Button(
+              onClick = {
+                vm.saveAppConfig(
+                  AppConfigDoc(
+                    id = "global",
+                    appBrandName = cfgBrand.ifBlank { "Progy" },
+                    announcementBanner = cfgBanner,
+                    multiBranchEnabled = multiBranchEnabled,
+                    defaultDeliveryFee = cfgFee.toLongOrNull() ?: 29L,
+                    freeDeliveryThreshold = cfgFreeMin.toLongOrNull() ?: 499L,
+                    gstPercent = cfgGst.toLongOrNull() ?: 5L,
+                    onDemandMaxKm = cfgMaxKm.toDoubleOrNull() ?: 3.5,
+                    supportEmail = cfgSupportEmail,
+                    supportPhone = cfgSupportPhone,
+                    refundPolicyText = cfgPolicy,
+                  )
+                )
+              },
+              enabled = !busy,
+              colors = ButtonDefaults.buttonColors(containerColor = Emerald600),
+              shape = RoundedCornerShape(14.dp),
+              modifier = Modifier.fillMaxWidth().height(48.dp).testTag("settings_save_global_config_button"),
+            ) {
+              Text("Save Global App Settings", fontWeight = FontWeight.Bold)
+            }
           }
         }
       }

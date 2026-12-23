@@ -50,6 +50,7 @@ fun KitchenDashboard(
   val subscriptions by vm.kitchenSubscriptions.collectAsStateWithLifecycle()
   val menuState by vm.selectedKitchenMenu.collectAsStateWithLifecycle()
   val menuItems = (menuState as? UiState.Success)?.data.orEmpty()
+  val branches by vm.branches.collectAsStateWithLifecycle()
   val busy by vm.busy.collectAsStateWithLifecycle()
 
   LaunchedEffect(myKitchen?.id) {
@@ -136,6 +137,8 @@ fun KitchenDashboard(
                 MenuManageCard(
                   item = item,
                   onToggleAvailable = { vm.toggleMenuItemAvailable(myKitchen.id, item.id, it) },
+                  onToggleSpecial = { vm.toggleMenuItemSpecial(myKitchen.id, item.id, it) },
+                  onRefreshToday = { vm.refreshMenuItemForToday(myKitchen.id, item.id) },
                   onEdit = { editingMenuItem = item; showMenuForm = true },
                   onDelete = { vm.deleteMenuItem(myKitchen.id, item.id) },
                 )
@@ -299,10 +302,11 @@ fun KitchenDashboard(
     KitchenFormDialog(
       existing = myKitchen,
       ownerUid = profile.userId,
+      branches = branches,
       busy = busy,
       onDismiss = { showKitchenForm = false },
-      onSave = { name, ownerName, phone, hygiene, addr, area, pin, lat, lng, spec, sig, eta, active, fssaiCert ->
-        vm.saveKitchen(myKitchen?.id, profile.userId, name, ownerName, phone, hygiene, addr, area, pin, lat, lng, spec, sig, eta, active, fssaiCert) {
+      onSave = { name, ownerName, phone, hygiene, addr, area, pin, lat, lng, spec, sig, eta, active, fssaiCert, branchId ->
+        vm.saveKitchen(myKitchen?.id, profile.userId, name, ownerName, phone, hygiene, addr, area, pin, lat, lng, spec, sig, eta, active, fssaiCert, branchId) {
           showKitchenForm = false
         }
       },
@@ -320,6 +324,7 @@ fun KitchenDashboard(
         vm.saveMenuItem(
           myKitchen.id, myKitchen.ownerUid, editingMenuItem?.id,
           name, desc, price, veg, cat, prep, src, chef, batch, avail, special, date, stock,
+          branchId = myKitchen.branchId,
         ) {
           showMenuForm = false
         }
@@ -347,6 +352,8 @@ fun MenuManageCard(
   onToggleAvailable: (Boolean) -> Unit,
   onEdit: () -> Unit,
   onDelete: () -> Unit,
+  onToggleSpecial: ((Boolean) -> Unit)? = null,
+  onRefreshToday: (() -> Unit)? = null,
 ) {
   Surface(
     shape = RoundedCornerShape(16.dp),
@@ -377,11 +384,25 @@ fun MenuManageCard(
         TraceableBatchBadge()
       }
       Text("Chef: ${item.chefName} • Source: ${item.sourcedFrom} • Batch: ${item.fssaiBatchId}", style = MaterialTheme.typography.labelSmall, color = Slate500)
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
         OutlinedButton(onClick = onEdit) {
           Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
           Spacer(Modifier.width(4.dp))
-          Text("Update")
+          Text("Edit")
+        }
+        if (onToggleSpecial != null) {
+          FilterChip(
+            selected = item.dailySpecial,
+            onClick = { onToggleSpecial(!item.dailySpecial) },
+            label = { Text(if (item.dailySpecial) "★ Special" else "Mark Special") },
+          )
+        }
+        if (onRefreshToday != null) {
+          OutlinedButton(onClick = onRefreshToday) {
+            Icon(Icons.Filled.Today, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(4.dp))
+            Text("Today")
+          }
         }
         TextButton(onClick = onDelete, colors = ButtonDefaults.textButtonColors(contentColor = Crimson600)) {
           Text("Delete")
@@ -487,7 +508,8 @@ fun KitchenFormDialog(
   ownerUid: String,
   busy: Boolean,
   onDismiss: () -> Unit,
-  onSave: (String, String, String, String, String, String, String, Double, Double, String, String, Int, Boolean, String?) -> Unit,
+  onSave: (String, String, String, String, String, String, String, Double, Double, String, String, Int, Boolean, String?, String?) -> Unit,
+  branches: List<BranchDoc> = emptyList(),
 ) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
@@ -505,6 +527,7 @@ fun KitchenFormDialog(
   var signature by remember { mutableStateOf(existing?.signature ?: "") }
   var agreed by remember { mutableStateOf(existing?.contractSigned ?: false) }
   var active by remember { mutableStateOf(existing?.active ?: true) }
+  var selectedBranchId by remember { mutableStateOf(existing?.branchId) }
   var fssaiCertBase64 by remember { mutableStateOf(existing?.fssaiCertBase64) }
   var compressingCert by remember { mutableStateOf(false) }
 
@@ -529,6 +552,16 @@ fun KitchenFormDialog(
         OutlinedTextField(value = ownerName, onValueChange = { ownerName = it }, label = { Text("Head Chef / Manager Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Kitchen Phone") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = hygieneId, onValueChange = { hygieneId = it }, label = { Text("FSSAI License Number") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+
+        if (branches.isNotEmpty()) {
+          Text("Assign Branch (Optional)", style = MaterialTheme.typography.labelMedium)
+          Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+            FilterChip(selected = selectedBranchId.isNullOrBlank(), onClick = { selectedBranchId = null }, label = { Text("Unassigned") })
+            branches.forEach { br ->
+              FilterChip(selected = selectedBranchId == br.id, onClick = { selectedBranchId = br.id }, label = { Text("${br.name} (${br.code})") })
+            }
+          }
+        }
 
         // Mandatory FSSAI Certificate Upload (Zero-Permission Photo Picker)
         OutlinedButton(
@@ -583,7 +616,7 @@ fun KitchenFormDialog(
       Button(
         onClick = {
           val (lat, lng) = GeoRouting.coordsForPinOrArea(pinCode, area)
-          onSave(name, ownerName, phone, hygieneId, pickupAddress, area, pinCode, lat, lng, specialty, signature, etaText.toIntOrNull() ?: 25, active, fssaiCertBase64)
+          onSave(name, ownerName, phone, hygieneId, pickupAddress, area, pinCode, lat, lng, specialty, signature, etaText.toIntOrNull() ?: 25, active, fssaiCertBase64, selectedBranchId)
         },
         enabled = agreed && !compressingCert && !fssaiCertBase64.isNullOrBlank() && !busy,
       ) { Text("Save Kitchen") }

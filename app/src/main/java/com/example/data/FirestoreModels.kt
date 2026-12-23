@@ -62,11 +62,51 @@ data class UserProfile(
   val progyNetworkOptIn: Boolean = false,
   val contactEmail: String? = null,
   val brandName: String? = null,
+  val multiBranchEnabled: Boolean? = null,
+  val activeBranchId: String? = null,
   val createdAt: Timestamp? = null,
   val updatedAt: Timestamp? = null,
 ) {
   val parsedRole: UserRole get() = UserRole.fromRaw(role)
 }
+
+@Keep
+@IgnoreExtraProperties
+data class BranchDoc(
+  @DocumentId val id: String = "",
+  val name: String = "",
+  val code: String = "",
+  val area: String = "",
+  val city: String = "Bhubaneswar",
+  val pinCode: String = "",
+  val address: String = "",
+  val phone: String = "",
+  val managerName: String = "",
+  val managerEmail: String = "",
+  val openHours: String = "7:00 AM - 10:30 PM",
+  val latitude: Double = 20.2961,
+  val longitude: Double = 85.8245,
+  val active: Boolean = true,
+  val createdAt: Timestamp? = null,
+  val updatedAt: Timestamp? = null,
+)
+
+@Keep
+@IgnoreExtraProperties
+data class AppConfigDoc(
+  @DocumentId val id: String = "global",
+  val appBrandName: String = "Progy",
+  val announcementBanner: String = "",
+  val multiBranchEnabled: Boolean = true,
+  val defaultDeliveryFee: Long = 29L,
+  val freeDeliveryThreshold: Long = 499L,
+  val gstPercent: Long = 5L,
+  val onDemandMaxKm: Double = 3.5,
+  val supportEmail: String = OWNER_EMAIL,
+  val supportPhone: String = "",
+  val refundPolicyText: String = "Strict proof-based refunds only: spilled food, missing items, damaged packaging, spoilage, or excessive oiliness require photo proof and manual owner approval.",
+  val updatedAt: Timestamp? = null,
+)
 
 @Keep
 @IgnoreExtraProperties
@@ -133,6 +173,7 @@ data class KitchenDoc(
   val active: Boolean = true,
   val fssaiCertBase64: String? = null,
   val fssaiVerifiedStatus: String = "PENDING",
+  val branchId: String? = null,
   val createdAt: Timestamp? = null,
   val updatedAt: Timestamp? = null,
 )
@@ -156,6 +197,7 @@ data class MenuItemDoc(
   val dailySpecial: Boolean = false,
   val availableDate: String = "Daily",
   val stockCount: Long = 20L,
+  val branchId: String? = null,
   val createdAt: Timestamp? = null,
   val updatedAt: Timestamp? = null,
 )
@@ -220,6 +262,7 @@ data class OrderDoc(
   val thermalProtocol: String = "FOIL_WRAP_TIGHT_ZONE",
   val foilWrapVerified: Boolean = false,
   val scheduledSlot: String? = null,
+  val branchId: String? = null,
   val createdAt: Timestamp? = null,
   val updatedAt: Timestamp? = null,
 ) {
@@ -332,6 +375,8 @@ object GeoRouting {
 
 object ProgyContracts {
   val paymentMethods = listOf("UPI (Mock)", "Card (Mock)", "Cash on Delivery")
+  val upiApps = listOf("PhonePe", "Google Pay", "Paytm")
+  val quickRatingTags = listOf("Great Taste", "Hot & Fresh", "Intact Packaging", "Fast Speed", "Generous Portion")
   val strictRefundReasons = listOf(
     "Spilled Food",
     "Missing Items",

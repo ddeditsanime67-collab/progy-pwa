@@ -38,6 +38,10 @@ fun OwnerDashboard(
   val usersList by vm.allUsers.collectAsStateWithLifecycle()
   val kitchensState by vm.kitchens.collectAsStateWithLifecycle()
   val kitchens = (kitchensState as? UiState.Success)?.data.orEmpty()
+  val branches by vm.branches.collectAsStateWithLifecycle()
+  val appConfig by vm.appConfig.collectAsStateWithLifecycle()
+  val localMultiBranch by vm.localMultiBranchOverride.collectAsStateWithLifecycle()
+  val multiBranchEnabled = localMultiBranch ?: profile.multiBranchEnabled ?: appConfig.multiBranchEnabled
   val orders by vm.allOrdersOwner.collectAsStateWithLifecycle()
   val disputes by vm.pendingDisputes.collectAsStateWithLifecycle()
   val partners by vm.allDeliveryPartnersOwner.collectAsStateWithLifecycle()
@@ -51,6 +55,9 @@ fun OwnerDashboard(
   var editingStaff by remember { mutableStateOf<StaffMemberDoc?>(null) }
   var editingUser by remember { mutableStateOf<UserProfile?>(null) }
   var showAddKitchenDialog by remember { mutableStateOf(false) }
+  var editingKitchen by remember { mutableStateOf<KitchenDoc?>(null) }
+  var showBranchDialog by remember { mutableStateOf(false) }
+  var editingBranch by remember { mutableStateOf<BranchDoc?>(null) }
   var showMenuDialog by remember { mutableStateOf(false) }
   var editingMenuItem by remember { mutableStateOf<MenuItemDoc?>(null) }
   var targetKitchenForMenu by remember { mutableStateOf<KitchenDoc?>(null) }
@@ -192,7 +199,7 @@ fun OwnerDashboard(
             }
           } else {
             items(orders.take(5), key = { it.id }) { order ->
-              OwnerOrderCard(order)
+              OwnerOrderCard(order, onUpdateStatus = { st -> vm.ownerUpdateOrderStatus(order.id, st) })
             }
           }
         }
@@ -304,9 +311,53 @@ fun OwnerDashboard(
 
         2 -> {
           item {
+            Surface(
+              shape = RoundedCornerShape(16.dp),
+              color = PureWhite,
+              border = BorderStroke(1.dp, if (multiBranchEnabled) Saffron500 else Slate200),
+              modifier = Modifier.fillMaxWidth(),
+            ) {
+              Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                  Column(modifier = Modifier.weight(1f)) {
+                    Text("Multi-Branch System (${branches.size} branches)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Slate900)
+                    Text(if (multiBranchEnabled) "ON — customers & AI filter per branch" else "OFF — single unified network", style = MaterialTheme.typography.bodySmall, color = Slate600)
+                  }
+                  Switch(checked = multiBranchEnabled, onCheckedChange = { vm.setMultiBranchEnabled(it) })
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                  Button(onClick = { editingBranch = null; showBranchDialog = true }) {
+                    Icon(Icons.Filled.AddLocationAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Add Branch")
+                  }
+                }
+                if (branches.isNotEmpty()) {
+                  branches.forEach { br ->
+                    Surface(color = WarmCanvas, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, Slate200), modifier = Modifier.fillMaxWidth()) {
+                      Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column(modifier = Modifier.weight(1f)) {
+                          Text("${br.name} (${br.code})", style = MaterialTheme.typography.titleSmall, color = Slate900)
+                          Text("${br.area}, ${br.city} - ${br.pinCode} • ${br.openHours}", style = MaterialTheme.typography.labelSmall, color = Slate600)
+                        }
+                        IconButton(onClick = { editingBranch = br; showBranchDialog = true }) {
+                          Icon(Icons.Filled.Edit, contentDescription = "Edit branch", tint = Saffron600)
+                        }
+                        Switch(checked = br.active, onCheckedChange = { vm.toggleBranchActive(br.id, it) })
+                        IconButton(onClick = { vm.deleteBranch(br.id) }) {
+                          Icon(Icons.Filled.DeleteOutline, contentDescription = "Delete branch", tint = Crimson600)
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+          item {
             SectionHeader(
               title = "Company Kitchens & Daily Menus",
-              subtitle = "Approve kitchens and add/update daily food items",
+              subtitle = "Edit kitchens, assign branches, and update daily food items",
             )
           }
           if (kitchens.isEmpty()) {
@@ -316,11 +367,12 @@ fun OwnerDashboard(
                 title = "No kitchens registered",
                 message = "Tap 'Add Kitchen' to register your first company kitchen with location coordinates for automatic nearest-kitchen routing.",
                 ctaLabel = "Add First Kitchen",
-                onCtaClick = { showAddKitchenDialog = true },
+                onCtaClick = { editingKitchen = null; showAddKitchenDialog = true },
               )
             }
           } else {
             items(kitchens, key = { it.id }) { k ->
+              val brLabel = branches.firstOrNull { it.id == k.branchId }?.let { "${it.name} (${it.code})" }
               Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = PureWhite,
@@ -336,6 +388,9 @@ fun OwnerDashboard(
                     Column(modifier = Modifier.weight(1f)) {
                       Text(k.name, style = MaterialTheme.typography.titleMedium, color = Slate900)
                       Text("${k.area} (${k.pinCode}) • Chef: ${k.ownerName}", style = MaterialTheme.typography.bodySmall, color = Slate600)
+                      if (!brLabel.isNullOrBlank()) {
+                        Text("Branch: $brLabel", style = MaterialTheme.typography.labelSmall, color = Saffron700)
+                      }
                     }
                     Switch(
                       checked = k.active,
@@ -346,7 +401,7 @@ fun OwnerDashboard(
                     ContractVerifiedBadge()
                     StatusPill(if (k.active) "Open" else "Paused", if (k.active) Emerald50 else Slate100, if (k.active) Emerald600 else Slate600)
                   }
-                  Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                  Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                     OutlinedButton(onClick = { vm.selectKitchen(k.id) }) {
                       Text(if (selectedKitchenId == k.id) "Viewing Menu" else "View Menu")
                     }
@@ -361,6 +416,14 @@ fun OwnerDashboard(
                       Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                       Spacer(Modifier.width(4.dp))
                       Text("Add Food")
+                    }
+                    OutlinedButton(onClick = { editingKitchen = k; showAddKitchenDialog = true }) {
+                      Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                      Spacer(Modifier.width(4.dp))
+                      Text("Edit")
+                    }
+                    TextButton(onClick = { vm.deleteKitchen(k.id) }, colors = ButtonDefaults.textButtonColors(contentColor = Crimson600)) {
+                      Text("Delete")
                     }
                   }
                 }
@@ -381,6 +444,8 @@ fun OwnerDashboard(
                 MenuManageCard(
                   item = item,
                   onToggleAvailable = { vm.toggleMenuItemAvailable(activeKitchen.id, item.id, it) },
+                  onToggleSpecial = { vm.toggleMenuItemSpecial(activeKitchen.id, item.id, it) },
+                  onRefreshToday = { vm.refreshMenuItemForToday(activeKitchen.id, item.id) },
                   onEdit = {
                     targetKitchenForMenu = activeKitchen
                     editingMenuItem = item
@@ -505,7 +570,7 @@ fun OwnerDashboard(
               if (orders.isEmpty()) {
                 item { EmptyStateCard(Icons.Filled.ReceiptLong, "No orders yet", "Customer orders will stream here in real time.") }
               } else {
-                items(orders, key = { it.id }) { o -> OwnerOrderCard(o) }
+                items(orders, key = { it.id }) { o -> OwnerOrderCard(o, onUpdateStatus = { st -> vm.ownerUpdateOrderStatus(o.id, st) }) }
               }
             }
 
@@ -625,13 +690,29 @@ fun OwnerDashboard(
 
   if (showAddKitchenDialog) {
     KitchenFormDialog(
-      existing = null,
-      ownerUid = profile.userId,
+      existing = editingKitchen,
+      ownerUid = editingKitchen?.ownerUid ?: profile.userId,
+      branches = branches,
       busy = busy,
-      onDismiss = { showAddKitchenDialog = false },
-      onSave = { name, ownerName, phone, hygiene, addr, area, pin, lat, lng, specialty, sig, eta, active, fssaiCert ->
-        vm.saveKitchen(null, profile.userId, name, ownerName, phone, hygiene, addr, area, pin, lat, lng, specialty, sig, eta, active, fssaiCert) {
+      onDismiss = { showAddKitchenDialog = false; editingKitchen = null },
+      onSave = { name, ownerName, phone, hygiene, addr, area, pin, lat, lng, specialty, sig, eta, active, fssaiCert, branchId ->
+        vm.saveKitchen(editingKitchen?.id, editingKitchen?.ownerUid ?: profile.userId, name, ownerName, phone, hygiene, addr, area, pin, lat, lng, specialty, sig, eta, active, fssaiCert, branchId) {
           showAddKitchenDialog = false
+          editingKitchen = null
+        }
+      },
+    )
+  }
+
+  if (showBranchDialog) {
+    BranchFormDialog(
+      existing = editingBranch,
+      busy = busy,
+      onDismiss = { showBranchDialog = false; editingBranch = null },
+      onSave = { name, code, area, city, pin, addr, phone, mgr, mgrEmail, hours, lat, lng, active ->
+        vm.saveBranch(editingBranch?.id, name, code, area, city, pin, addr, phone, mgr, mgrEmail, hours, lat, lng, active) {
+          showBranchDialog = false
+          editingBranch = null
         }
       },
     )
@@ -649,6 +730,7 @@ fun OwnerDashboard(
         vm.saveMenuItem(
           menuKitchen.id, menuKitchen.ownerUid, editingMenuItem?.id,
           name, desc, price, veg, cat, prep, source, chef, batch, avail, special, date, stock,
+          branchId = menuKitchen.branchId,
         ) {
           showMenuDialog = false
         }
@@ -658,7 +740,11 @@ fun OwnerDashboard(
 }
 
 @Composable
-private fun OwnerOrderCard(order: OrderDoc) {
+private fun OwnerOrderCard(
+  order: OrderDoc,
+  onUpdateStatus: ((OrderStatus) -> Unit)? = null,
+) {
+  var showStatusMenu by remember { mutableStateOf(false) }
   Surface(
     shape = RoundedCornerShape(16.dp),
     color = PureWhite,
@@ -672,15 +758,85 @@ private fun OwnerOrderCard(order: OrderDoc) {
       }
       Text("Customer: ${order.customerName} (${order.customerPhone}) • ${order.distanceKm} km", style = MaterialTheme.typography.bodySmall, color = Slate600)
       Text(order.itemNames.joinToString(", "), style = MaterialTheme.typography.bodySmall, color = Slate800)
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         StatusPill(order.parsedStatus.label, Saffron50, Saffron700)
         StatusPill(order.paymentMethod, Slate100, Slate700)
         if (order.sealVerified) {
           StatusPill("Seal Verified", Emerald100, Emerald600, Icons.Filled.Verified)
         }
+        if (onUpdateStatus != null) {
+          Box {
+            TextButton(onClick = { showStatusMenu = true }) { Text("Edit Status") }
+            DropdownMenu(expanded = showStatusMenu, onDismissRequest = { showStatusMenu = false }) {
+              OrderStatus.entries.forEach { st ->
+                DropdownMenuItem(
+                  text = { Text(st.label) },
+                  onClick = { showStatusMenu = false; onUpdateStatus(st) },
+                )
+              }
+            }
+          }
+        }
       }
     }
   }
+}
+
+@Composable
+private fun BranchFormDialog(
+  existing: BranchDoc?,
+  busy: Boolean,
+  onDismiss: () -> Unit,
+  onSave: (String, String, String, String, String, String, String, String, String, String, Double, Double, Boolean) -> Unit,
+) {
+  var name by remember { mutableStateOf(existing?.name.orEmpty()) }
+  var code by remember { mutableStateOf(existing?.code.orEmpty()) }
+  var area by remember { mutableStateOf(existing?.area ?: "Jaydev Vihar") }
+  var city by remember { mutableStateOf(existing?.city ?: "Bhubaneswar") }
+  var pinCode by remember { mutableStateOf(existing?.pinCode ?: "751013") }
+  var address by remember { mutableStateOf(existing?.address.orEmpty()) }
+  var phone by remember { mutableStateOf(existing?.phone.orEmpty()) }
+  var managerName by remember { mutableStateOf(existing?.managerName.orEmpty()) }
+  var managerEmail by remember { mutableStateOf(existing?.managerEmail.orEmpty()) }
+  var openHours by remember { mutableStateOf(existing?.openHours ?: "7:00 AM - 10:30 PM") }
+  var active by remember { mutableStateOf(existing?.active ?: true) }
+
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(if (existing == null) "Add New Branch" else "Edit Branch") },
+    text = {
+      Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Branch Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          OutlinedTextField(value = code, onValueChange = { code = it }, label = { Text("Code (e.g. BBSR-1)") }, singleLine = true, modifier = Modifier.weight(1f))
+          OutlinedTextField(value = pinCode, onValueChange = { pinCode = it }, label = { Text("PIN") }, singleLine = true, modifier = Modifier.width(100.dp))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          OutlinedTextField(value = area, onValueChange = { area = it }, label = { Text("Area") }, singleLine = true, modifier = Modifier.weight(1f))
+          OutlinedTextField(value = city, onValueChange = { city = it }, label = { Text("City") }, singleLine = true, modifier = Modifier.weight(1f))
+        }
+        OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("Street Address") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Branch Phone") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = managerName, onValueChange = { managerName = it }, label = { Text("Manager Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = managerEmail, onValueChange = { managerEmail = it }, label = { Text("Manager Email") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = openHours, onValueChange = { openHours = it }, label = { Text("Open Hours") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+          Text("Branch Active")
+          Switch(checked = active, onCheckedChange = { active = it })
+        }
+      }
+    },
+    confirmButton = {
+      Button(
+        onClick = {
+          val (lat, lng) = GeoRouting.coordsForPinOrArea(pinCode, area)
+          onSave(name, code, area, city, pinCode, address, phone, managerName, managerEmail, openHours, lat, lng, active)
+        },
+        enabled = !busy && name.trim().length >= 2 && code.trim().length >= 2,
+      ) { Text(if (existing == null) "Create Branch" else "Save Branch") }
+    },
+    dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+  )
 }
 
 @Composable

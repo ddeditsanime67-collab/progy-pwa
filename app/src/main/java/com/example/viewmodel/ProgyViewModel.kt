@@ -35,9 +35,21 @@ class ProgyViewModel(
     .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
   val kitchens: StateFlow<UiState<List<KitchenDoc>>> = repo.observeKitchens().asUiState()
+  val branches: StateFlow<List<BranchDoc>> = repo.observeBranches()
+    .catch { emit(emptyList()) }
+    .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+  val appConfig: StateFlow<AppConfigDoc> = repo.observeAppConfig()
+    .catch { emit(AppConfigDoc()) }
+    .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppConfigDoc())
   val addresses: StateFlow<List<AddressDoc>> = repo.observeAddresses(uid)
     .catch { emit(emptyList()) }
     .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+  private val _activeBranchId = MutableStateFlow<String?>(null)
+  val activeBranchId: StateFlow<String?> = _activeBranchId.asStateFlow()
+
+  private val _localMultiBranchOverride = MutableStateFlow<Boolean?>(null)
+  val localMultiBranchOverride: StateFlow<Boolean?> = _localMultiBranchOverride.asStateFlow()
 
   private val _selectedKitchenId = MutableStateFlow<String?>(null)
   val selectedKitchenId: StateFlow<String?> = _selectedKitchenId.asStateFlow()
@@ -193,6 +205,63 @@ class ProgyViewModel(
     repo.updateNetworkOptIn(optedIn)
   }
 
+  fun setMultiBranchEnabled(enabled: Boolean) {
+    _localMultiBranchOverride.value = enabled
+    viewModelScope.launch {
+      repo.updateUserBranchSettings(multiBranchEnabled = enabled)
+      if (isOwnerEmail) {
+        repo.saveAppConfig(appConfig.value.copy(multiBranchEnabled = enabled))
+      }
+      toast(if (enabled) "Multi-Branch System turned ON" else "Multi-Branch System turned OFF")
+    }
+  }
+
+  fun selectBranch(branchId: String?) {
+    _activeBranchId.value = branchId
+    viewModelScope.launch {
+      repo.updateUserBranchSettings(activeBranchId = branchId.orEmpty())
+    }
+  }
+
+  fun saveBranch(
+    existingBranchId: String?,
+    name: String,
+    code: String,
+    area: String,
+    city: String,
+    pinCode: String,
+    address: String,
+    phone: String,
+    managerName: String,
+    managerEmail: String,
+    openHours: String,
+    latitude: Double,
+    longitude: Double,
+    active: Boolean,
+    onDone: () -> Unit = {},
+  ) = runAction(if (existingBranchId == null) "Branch created!" else "Branch updated!", onDone) {
+    repo.saveBranch(
+      existingBranchId, name, code, area, city, pinCode, address,
+      phone, managerName, managerEmail, openHours, latitude, longitude, active,
+    )
+  }
+
+  fun toggleBranchActive(branchId: String, active: Boolean) =
+    runAction(if (active) "Branch activated" else "Branch paused") {
+      repo.toggleBranchActive(branchId, active)
+    }
+
+  fun deleteBranch(branchId: String) = runAction("Branch deleted") {
+    if (_activeBranchId.value == branchId) _activeBranchId.value = null
+    repo.deleteBranch(branchId)
+  }
+
+  fun saveAppConfig(config: AppConfigDoc, onDone: () -> Unit = {}) =
+    runAction("Global app settings updated!", onDone) {
+      _localMultiBranchOverride.value = config.multiBranchEnabled
+      repo.saveAppConfig(config)
+    }
+
   fun clearConciergeChat() {
     _aiMessages.value = emptyList()
     _aiError.value = null
@@ -217,6 +286,8 @@ class ProgyViewModel(
     areaLabel: String,
     kitchen: KitchenDoc?,
     menuItems: List<MenuItemDoc>,
+    multiBranchEnabled: Boolean = false,
+    activeBranch: BranchDoc? = null,
     onOpenCheckout: () -> Unit,
   ) {
     val clean = userMessage.trim()
@@ -225,6 +296,10 @@ class ProgyViewModel(
     val updatedHistory = _aiMessages.value + AiChatMessage(fromUser = true, text = clean)
     _aiMessages.value = updatedHistory
     _aiLoading.value = true
+
+    val otherBranchesSummary = branches.value.filter { it.active }.joinToString("; ") {
+      "${it.name} (${it.code}, ${it.area}, ${it.city}, hours: ${it.openHours})"
+    }
 
     viewModelScope.launch {
       val res = aiAssistant.ask(
@@ -239,6 +314,10 @@ class ProgyViewModel(
         menuItems = menuItems,
         cartEntries = _cart.value,
         recentHistory = updatedHistory,
+        multiBranchEnabled = multiBranchEnabled,
+        branchName = activeBranch?.let { "${it.name} (${it.code})" }.orEmpty(),
+        branchArea = activeBranch?.let { "${it.area}, ${it.city} • ${it.openHours}" }.orEmpty(),
+        otherBranchesSummary = otherBranchesSummary,
       )
       _aiLoading.value = false
       res.onSuccess { reply ->
@@ -414,11 +493,12 @@ class ProgyViewModel(
     etaMinutes: Int,
     active: Boolean,
     fssaiCertBase64: String? = null,
+    branchId: String? = null,
     onDone: () -> Unit = {},
   ) = runAction("Kitchen saved, FSSAI logged & 50% contract signed!", onDone) {
     repo.saveKitchen(
       existingKitchenId, ownerUid, name, ownerName, phone, hygieneId,
-      pickupAddress, area, pinCode, lat, lng, specialty, signature, etaMinutes, active, fssaiCertBase64,
+      pickupAddress, area, pinCode, lat, lng, specialty, signature, etaMinutes, active, fssaiCertBase64, branchId,
     )
   }
 
@@ -431,6 +511,10 @@ class ProgyViewModel(
     runAction(if (active) "Kitchen is now OPEN" else "Kitchen paused") {
       repo.toggleKitchenActive(kitchenId, active)
     }
+
+  fun deleteKitchen(kitchenId: String) = runAction("Kitchen removed") {
+    repo.deleteKitchen(kitchenId)
+  }
 
   fun saveMenuItem(
     kitchenId: String,
@@ -449,17 +533,28 @@ class ProgyViewModel(
     dailySpecial: Boolean,
     availableDate: String,
     stockCount: Long,
+    branchId: String? = null,
     onDone: () -> Unit = {},
   ) = runAction(if (existingItemId == null) "Dish added to menu!" else "Menu item updated!", onDone) {
     repo.saveMenuItem(
       kitchenId, ownerUid, existingItemId, name, description, price, veg, category,
-      prepTimeMinutes, sourcedFrom, chefName, fssaiBatchId, available, dailySpecial, availableDate, stockCount,
+      prepTimeMinutes, sourcedFrom, chefName, fssaiBatchId, available, dailySpecial, availableDate, stockCount, branchId,
     )
   }
 
   fun toggleMenuItemAvailable(kitchenId: String, itemId: String, available: Boolean) =
     runAction(if (available) "Marked In Stock" else "Marked Sold Out") {
       repo.toggleMenuItemAvailable(kitchenId, itemId, available)
+    }
+
+  fun toggleMenuItemSpecial(kitchenId: String, itemId: String, special: Boolean) =
+    runAction(if (special) "Marked Today's Special!" else "Removed from specials") {
+      repo.toggleMenuItemSpecial(kitchenId, itemId, special)
+    }
+
+  fun refreshMenuItemForToday(kitchenId: String, itemId: String) =
+    runAction("Updated for today's menu!") {
+      repo.refreshMenuItemForToday(kitchenId, itemId)
     }
 
   fun deleteMenuItem(kitchenId: String, itemId: String) = runAction("Dish deleted") {
@@ -494,9 +589,24 @@ class ProgyViewModel(
     onSuccess: (String) -> Unit,
   ) {
     val entries = _cart.value
+    val cfg = appConfig.value
     viewModelScope.launch {
       _busy.value = true
-      val res = repo.placeOrder(customerProfile, routedKitchen, distanceKm, entries, customerPhone, paymentMethod, address, dispatchMode, scheduledSlot)
+      val res = repo.placeOrder(
+        customerProfile = customerProfile,
+        kitchen = routedKitchen,
+        distanceKm = distanceKm,
+        cartEntries = entries,
+        customerPhone = customerPhone,
+        paymentMethod = paymentMethod,
+        address = address,
+        dispatchMode = dispatchMode,
+        scheduledSlot = scheduledSlot,
+        branchId = _activeBranchId.value ?: routedKitchen.branchId,
+        defaultDeliveryFee = cfg.defaultDeliveryFee,
+        freeDeliveryThreshold = cfg.freeDeliveryThreshold,
+        gstPercent = cfg.gstPercent,
+      )
       _busy.value = false
       res.onSuccess { orderId ->
         _cart.value = emptyList()
@@ -520,6 +630,11 @@ class ProgyViewModel(
   ) = runAction("Order updated: ${newStatus.label}", onDone) {
     repo.advanceKitchenOrder(orderId, newStatus, batchId, tempCheck, sealCode, foilWrapVerified)
   }
+
+  fun ownerUpdateOrderStatus(orderId: String, newStatus: OrderStatus) =
+    runAction("Order status updated: ${newStatus.label}") {
+      repo.ownerUpdateOrderStatus(orderId, newStatus)
+    }
 
   fun acceptPickup(orderId: String, partnerName: String) = runAction("Pickup accepted!") {
     repo.acceptPickup(orderId, partnerName)

@@ -486,3 +486,95 @@ test('full order lifecycle: place -> kitchen seal -> delivery pickup/deliver -> 
     })
   );
 });
+
+test('branches and appConfig/global are owner-managed and readable by signed-in users', async () => {
+  const ownerDb = testEnv.authenticatedContext('owner1', { email: OWNER_EMAIL, email_verified: true }).firestore();
+  const custDb = testEnv.authenticatedContext('cust1', { email: 'cust1@example.com', email_verified: true }).firestore();
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const now = pastDate();
+
+  const branchPayload = {
+    name: 'Patia Tech Hub',
+    code: 'BBSR-PAT',
+    area: 'Patia',
+    city: 'Bhubaneswar',
+    pinCode: '751024',
+    address: 'KIIT Road, Patia',
+    phone: '9800000010',
+    managerName: 'Dillip Dalai',
+    managerEmail: OWNER_EMAIL,
+    openHours: '7:00 AM - 10:30 PM',
+    latitude: 20.3533,
+    longitude: 85.8266,
+    active: true,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  // Owner creates/updates branch; signed-in customer can read; non-owner & unauth cannot write
+  await assertSucceeds(ownerDb.doc('branches/br_patia').set(branchPayload));
+  await assertSucceeds(custDb.doc('branches/br_patia').get());
+  await assertFails(unauthDb.doc('branches/br_patia').get());
+  await assertFails(custDb.doc('branches/br_patia').update({ active: false, updatedAt: pastDate() }));
+  await assertFails(custDb.doc('branches/br_hack').set(branchPayload));
+  await assertSucceeds(ownerDb.doc('branches/br_patia').update({ name: 'Patia Flagship', updatedAt: pastDate() }));
+
+  const configPayload = {
+    appBrandName: 'Progy',
+    announcementBanner: 'Free delivery above ₹499 today!',
+    multiBranchEnabled: true,
+    defaultDeliveryFee: 29,
+    freeDeliveryThreshold: 499,
+    gstPercent: 5,
+    onDemandMaxKm: 3.5,
+    supportEmail: OWNER_EMAIL,
+    supportPhone: '9800000001',
+    refundPolicyText: 'Strict photo-proof refunds only.',
+    updatedAt: now,
+  };
+
+  // Owner manages appConfig/global; signed-in customer can read; non-owner cannot write
+  await assertSucceeds(ownerDb.doc('appConfig/global').set(configPayload));
+  await assertSucceeds(custDb.doc('appConfig/global').get());
+  await assertFails(unauthDb.doc('appConfig/global').get());
+  await assertFails(custDb.doc('appConfig/global').update({ defaultDeliveryFee: 0, updatedAt: pastDate() }));
+
+  // Owner can override order status directly
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().doc('orders/o_override').set({
+      customerUid: 'cust1',
+      customerName: 'Aarav Sharma',
+      customerPhone: '9876543210',
+      kitchenId: 'k1',
+      kitchenName: 'Progy Indiranagar Kitchen',
+      kitchenOwnerUid: 'kitchen1',
+      itemNames: ['Hyderabadi Veg Dum Biryani x1'],
+      itemsCount: 1,
+      subtotal: 220,
+      deliveryFee: 29,
+      gst: 11,
+      total: 260,
+      paymentMethod: 'UPI',
+      pickupAddress: '12 100 Feet Road, Indiranagar',
+      dropOffAddress: '42 12th Main, Indiranagar',
+      dropOffPinCode: '560038',
+      dropOffLat: 12.972,
+      dropOffLng: 77.64,
+      distanceKm: 0.4,
+      status: 'PLACED',
+      tamperSealCode: 'SEAL-0001',
+      sealVerified: false,
+      batchId: 'BATCH-101',
+      tempCheck: 'Pending check',
+      createdAt: now,
+      updatedAt: now,
+    });
+  });
+  await assertFails(custDb.doc('orders/o_override').update({ status: 'DELIVERED', updatedAt: pastDate() }));
+  await assertSucceeds(ownerDb.doc('orders/o_override').update({ status: 'DELIVERED', updatedAt: pastDate() }));
+  await assertFails(custDb.doc('orders/o_override').update({ status: 'PLACED', updatedAt: pastDate() }));
+
+  // Owner can delete branch
+  await assertSucceeds(ownerDb.doc('branches/br_patia').delete());
+});
+

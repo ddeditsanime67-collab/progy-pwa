@@ -137,6 +137,18 @@ class ProgyRepository(context: Context) {
     db.collection("subscriptions").snapshots()
       .map { qs -> qs.documents.mapNotNull { it.toObject(SubscriptionDoc::class.java, est) }.sortedByDescending { it.createdAt?.seconds ?: 0L } }
 
+  fun observeBranches(): Flow<List<BranchDoc>> =
+    db.collection("branches").snapshots()
+      .map { qs -> qs.documents.mapNotNull { it.toObject(BranchDoc::class.java, est) }.sortedBy { it.name.lowercase() } }
+      .catch { emit(emptyList()) }
+
+  fun observeAppConfig(): Flow<AppConfigDoc> =
+    db.collection("appConfig").document("global").snapshots()
+      .map { snap ->
+        if (snap.exists()) snap.toObject(AppConfigDoc::class.java, est) ?: AppConfigDoc() else AppConfigDoc()
+      }
+      .catch { emit(AppConfigDoc()) }
+
   // ---- Write Operations ----
 
   suspend fun createUserProfile(
@@ -289,6 +301,148 @@ class ProgyRepository(context: Context) {
     }
   }
 
+  suspend fun updateUserBranchSettings(multiBranchEnabled: Boolean? = null, activeBranchId: String? = null): Result<Unit> {
+    return try {
+      val uid = requireUserId()
+      val updates = hashMapOf<String, Any>("updatedAt" to FieldValue.serverTimestamp())
+      if (multiBranchEnabled != null) updates["multiBranchEnabled"] = multiBranchEnabled
+      if (activeBranchId != null) updates["activeBranchId"] = activeBranchId.take(128)
+      db.collection("users").document(uid).update(updates).await()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Result.failure(handleFirestoreError(e, OperationType.UPDATE, "users/branchSettings"))
+    }
+  }
+
+  // ---- Multi-Branch Management & Global Editable App Config (Owner Only) ----
+
+  suspend fun saveBranch(
+    existingBranchId: String?,
+    name: String,
+    code: String,
+    area: String,
+    city: String,
+    pinCode: String,
+    address: String,
+    phone: String,
+    managerName: String,
+    managerEmail: String,
+    openHours: String,
+    latitude: Double,
+    longitude: Double,
+    active: Boolean,
+  ): Result<String> {
+    return try {
+      require(requireEmail() == OWNER_EMAIL) { "Only the owner can add or edit branches." }
+      require(name.trim().length >= 2) { "Enter branch name." }
+      require(code.trim().length >= 2) { "Enter short branch code (e.g. BBSR-1)." }
+      require(area.trim().length >= 2) { "Enter branch area." }
+      require(city.trim().length >= 2) { "Enter city." }
+      require(pinCode.trim().length >= 4) { "Enter valid PIN code." }
+
+      val col = db.collection("branches")
+      if (existingBranchId.isNullOrBlank()) {
+        val ref = col.document()
+        val data = hashMapOf<String, Any>(
+          "name" to name.trim().take(100),
+          "code" to code.trim().uppercase(Locale.ROOT).take(24),
+          "area" to area.trim().take(100),
+          "city" to city.trim().take(80),
+          "pinCode" to pinCode.trim().take(12),
+          "address" to address.trim().take(240),
+          "phone" to phone.trim().take(24),
+          "managerName" to managerName.trim().take(80),
+          "managerEmail" to managerEmail.trim().lowercase(Locale.ROOT).take(160),
+          "openHours" to openHours.trim().take(80).ifBlank { "7:00 AM - 10:30 PM" },
+          "latitude" to latitude.coerceIn(-90.0, 90.0),
+          "longitude" to longitude.coerceIn(-180.0, 180.0),
+          "active" to active,
+          "createdAt" to FieldValue.serverTimestamp(),
+          "updatedAt" to FieldValue.serverTimestamp(),
+        )
+        ref.set(data).await()
+        Result.success(ref.id)
+      } else {
+        val updates = hashMapOf<String, Any>(
+          "name" to name.trim().take(100),
+          "code" to code.trim().uppercase(Locale.ROOT).take(24),
+          "area" to area.trim().take(100),
+          "city" to city.trim().take(80),
+          "pinCode" to pinCode.trim().take(12),
+          "address" to address.trim().take(240),
+          "phone" to phone.trim().take(24),
+          "managerName" to managerName.trim().take(80),
+          "managerEmail" to managerEmail.trim().lowercase(Locale.ROOT).take(160),
+          "openHours" to openHours.trim().take(80).ifBlank { "7:00 AM - 10:30 PM" },
+          "latitude" to latitude.coerceIn(-90.0, 90.0),
+          "longitude" to longitude.coerceIn(-180.0, 180.0),
+          "active" to active,
+          "updatedAt" to FieldValue.serverTimestamp(),
+        )
+        col.document(existingBranchId).update(updates).await()
+        Result.success(existingBranchId)
+      }
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Result.failure(handleFirestoreError(e, OperationType.WRITE, "branches"))
+    }
+  }
+
+  suspend fun toggleBranchActive(branchId: String, active: Boolean): Result<Unit> {
+    return try {
+      require(requireEmail() == OWNER_EMAIL) { "Owner access required." }
+      db.collection("branches").document(branchId).update(
+        mapOf("active" to active, "updatedAt" to FieldValue.serverTimestamp())
+      ).await()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Result.failure(handleFirestoreError(e, OperationType.UPDATE, "branches/$branchId"))
+    }
+  }
+
+  suspend fun deleteBranch(branchId: String): Result<Unit> {
+    return try {
+      require(requireEmail() == OWNER_EMAIL) { "Owner access required." }
+      db.collection("branches").document(branchId).delete().await()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Result.failure(handleFirestoreError(e, OperationType.DELETE, "branches/$branchId"))
+    }
+  }
+
+  suspend fun saveAppConfig(config: AppConfigDoc): Result<Unit> {
+    return try {
+      require(requireEmail() == OWNER_EMAIL) { "Only the owner can edit global app settings." }
+      require(config.appBrandName.trim().isNotEmpty()) { "Brand name cannot be empty." }
+      val data = hashMapOf<String, Any>(
+        "appBrandName" to config.appBrandName.trim().take(60),
+        "announcementBanner" to config.announcementBanner.trim().take(240),
+        "multiBranchEnabled" to config.multiBranchEnabled,
+        "defaultDeliveryFee" to config.defaultDeliveryFee.coerceIn(0L, 2000L),
+        "freeDeliveryThreshold" to config.freeDeliveryThreshold.coerceIn(0L, 50000L),
+        "gstPercent" to config.gstPercent.coerceIn(0L, 40L),
+        "onDemandMaxKm" to config.onDemandMaxKm.coerceIn(0.5, 100.0),
+        "supportEmail" to config.supportEmail.trim().take(160),
+        "supportPhone" to config.supportPhone.trim().take(24),
+        "refundPolicyText" to config.refundPolicyText.trim().take(500),
+        "updatedAt" to FieldValue.serverTimestamp(),
+      )
+      db.collection("appConfig").document("global").set(data).await()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Result.failure(handleFirestoreError(e, OperationType.WRITE, "appConfig/global"))
+    }
+  }
+
   // ---- Owner Hiring & Staff Rank Roster ----
 
   suspend fun hireOrUpdateStaff(
@@ -435,6 +589,7 @@ class ProgyRepository(context: Context) {
     etaMinutes: Int,
     active: Boolean,
     fssaiCertBase64: String? = null,
+    branchId: String? = null,
   ): Result<String> {
     return try {
       val currentUid = requireUserId()
@@ -474,6 +629,7 @@ class ProgyRepository(context: Context) {
           "active" to active,
           "fssaiCertBase64" to fssaiCertBase64?.ifBlank { null },
           "fssaiVerifiedStatus" to "PENDING",
+          "branchId" to branchId?.trim()?.ifBlank { null },
           "createdAt" to FieldValue.serverTimestamp(),
           "updatedAt" to FieldValue.serverTimestamp(),
         ).filterValues { it != null }
@@ -504,6 +660,7 @@ class ProgyRepository(context: Context) {
           "etaMinutes" to etaMinutes.coerceIn(5, 180).toLong(),
           "active" to active,
           "fssaiCertBase64" to fssaiCertBase64?.ifBlank { null },
+          "branchId" to branchId?.trim()?.ifBlank { null },
           "updatedAt" to FieldValue.serverTimestamp(),
         ).filterValues { it != null }
         col.document(existingKitchenId).update(updates).await()
@@ -544,6 +701,18 @@ class ProgyRepository(context: Context) {
     }
   }
 
+  suspend fun deleteKitchen(kitchenId: String): Result<Unit> {
+    return try {
+      require(requireEmail() == OWNER_EMAIL) { "Owner access required." }
+      db.collection("kitchens").document(kitchenId).delete().await()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Result.failure(handleFirestoreError(e, OperationType.DELETE, "kitchens/$kitchenId"))
+    }
+  }
+
   suspend fun saveMenuItem(
     kitchenId: String,
     ownerUid: String,
@@ -561,6 +730,7 @@ class ProgyRepository(context: Context) {
     dailySpecial: Boolean,
     availableDate: String,
     stockCount: Long,
+    branchId: String? = null,
   ): Result<String> {
     val path = "kitchens/$kitchenId/menuItems"
     return try {
@@ -589,6 +759,7 @@ class ProgyRepository(context: Context) {
         "stockCount" to stockCount.coerceIn(0L, 10000L),
         "updatedAt" to FieldValue.serverTimestamp(),
       )
+      if (!branchId.isNullOrBlank()) payload["branchId"] = branchId.trim().take(128)
       if (existingItemId.isNullOrBlank()) {
         val ref = col.document()
         payload["kitchenId"] = kitchenId
@@ -611,6 +782,38 @@ class ProgyRepository(context: Context) {
     return try {
       db.collection("kitchens").document(kitchenId).collection("menuItems").document(itemId)
         .update(mapOf("available" to available, "updatedAt" to FieldValue.serverTimestamp()))
+        .await()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Result.failure(handleFirestoreError(e, OperationType.UPDATE, "kitchens/$kitchenId/menuItems/$itemId"))
+    }
+  }
+
+  suspend fun toggleMenuItemSpecial(kitchenId: String, itemId: String, dailySpecial: Boolean): Result<Unit> {
+    return try {
+      db.collection("kitchens").document(kitchenId).collection("menuItems").document(itemId)
+        .update(mapOf("dailySpecial" to dailySpecial, "updatedAt" to FieldValue.serverTimestamp()))
+        .await()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Result.failure(handleFirestoreError(e, OperationType.UPDATE, "kitchens/$kitchenId/menuItems/$itemId"))
+    }
+  }
+
+  suspend fun refreshMenuItemForToday(kitchenId: String, itemId: String): Result<Unit> {
+    return try {
+      db.collection("kitchens").document(kitchenId).collection("menuItems").document(itemId)
+        .update(
+          mapOf(
+            "availableDate" to todayDateLabel(),
+            "available" to true,
+            "updatedAt" to FieldValue.serverTimestamp(),
+          )
+        )
         .await()
       Result.success(Unit)
     } catch (e: CancellationException) {
@@ -714,6 +917,10 @@ class ProgyRepository(context: Context) {
     address: AddressDoc,
     dispatchMode: String = "ON_DEMAND",
     scheduledSlot: String? = null,
+    branchId: String? = null,
+    defaultDeliveryFee: Long = 29L,
+    freeDeliveryThreshold: Long = 499L,
+    gstPercent: Long = 5L,
   ): Result<String> {
     return try {
       val uid = requireUserId()
@@ -728,8 +935,8 @@ class ProgyRepository(context: Context) {
       require(customerPhone.trim().length >= 6) { "Enter a valid phone number." }
 
       val subtotal = cartEntries.sumOf { it.item.price * it.quantity }
-      val deliveryFee = if (subtotal >= 499) 0L else 29L
-      val gst = (subtotal * 0.05).roundToLong()
+      val deliveryFee = if (subtotal >= freeDeliveryThreshold) 0L else defaultDeliveryFee.coerceAtLeast(0L)
+      val gst = (subtotal * (gstPercent.coerceIn(0L, 40L) / 100.0)).roundToLong()
       val total = subtotal + deliveryFee + gst
       val itemNames = cartEntries.map { "${it.item.name} x${it.quantity}".take(100) }.take(30)
       val itemsCount = cartEntries.sumOf { it.quantity.toLong() }
@@ -765,6 +972,7 @@ class ProgyRepository(context: Context) {
         "thermalProtocol" to thermalProtocol,
         "foilWrapVerified" to false,
         "scheduledSlot" to if (safeMode == "SCHEDULED_LUNCH") scheduledSlot?.trim()?.take(60) else null,
+        "branchId" to (branchId ?: kitchen.branchId)?.trim()?.ifBlank { null },
         "createdAt" to FieldValue.serverTimestamp(),
         "updatedAt" to FieldValue.serverTimestamp(),
       ).filterValues { it != null }
@@ -793,6 +1001,23 @@ class ProgyRepository(context: Context) {
           "tempCheck" to tempCheck.trim().take(100).ifBlank { "Checked OK" },
           "tamperSealCode" to tamperSealCode.trim().take(30).ifBlank { "PRG-SEAL" },
           "foilWrapVerified" to foilWrapVerified,
+          "updatedAt" to FieldValue.serverTimestamp(),
+        )
+      ).await()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Result.failure(handleFirestoreError(e, OperationType.UPDATE, "orders/$orderId"))
+    }
+  }
+
+  suspend fun ownerUpdateOrderStatus(orderId: String, newStatus: OrderStatus): Result<Unit> {
+    return try {
+      require(requireEmail() == OWNER_EMAIL) { "Owner access required." }
+      db.collection("orders").document(orderId).update(
+        mapOf(
+          "status" to newStatus.name,
           "updatedAt" to FieldValue.serverTimestamp(),
         )
       ).await()
