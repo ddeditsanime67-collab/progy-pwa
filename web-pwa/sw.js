@@ -1,4 +1,4 @@
-const CACHE_NAME = 'progy-pwa-v4';
+const CACHE_NAME = 'progy-pwa-v5';
 const ASSETS = [
   './',
   './index.html',
@@ -29,11 +29,34 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Stale-while-revalidate for static assets & menu shell; skip API calls & APK downloads.
+// Network-first for HTML/JS/CSS so auth & UI updates appear immediately;
+// stale-while-revalidate for images; skip API calls, firebase-config.js, & APK downloads.
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = event.request.url.toLowerCase();
   if (url.includes('/api/') || url.includes('firebase-config.js') || url.endsWith('.apk')) return;
+
+  const isShell = event.request.mode === 'navigate'
+    || url.endsWith('.html')
+    || url.endsWith('.js')
+    || url.endsWith('.css')
+    || url.endsWith('/')
+    || url.endsWith('.webmanifest');
+
+  if (isShell) {
+    event.respondWith(
+      fetch(event.request)
+        .then((response) => {
+          if (response && response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+          }
+          return response;
+        })
+        .catch(() => caches.match(event.request).then((c) => c || caches.match('./index.html')))
+    );
+    return;
+  }
 
   event.respondWith(
     caches.open(CACHE_NAME).then(async (cache) => {

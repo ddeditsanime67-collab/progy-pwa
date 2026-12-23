@@ -33,4 +33,5 @@ web-pwa/uploads/
 tmp/
 .android-preview/
 *-debug.log
-web-pwa/firebase-config.js
+# Note: web-pwa/firebase-config.js contains public Firebase web client config (protected by Authorized Domains & Security Rules),
+# so it is intentionally tracked for GitHub/Vercel deploys. Keep all private keys & .env files ignored above.

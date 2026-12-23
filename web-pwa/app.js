@@ -679,6 +679,12 @@
     if (code === 'auth/requires-recent-login') {
       return 'Please sign out and sign back in before changing your password.';
     }
+    if (code === 'auth/operation-not-allowed') {
+      return 'Enable Email/Password sign-in in Firebase Console → Authentication → Sign-in method.';
+    }
+    if (code === 'auth/unauthorized-domain') {
+      return 'Add this website domain in Firebase Console → Authentication → Settings → Authorized domains.';
+    }
     return err?.message || 'Authentication failed. Please try again.';
   }
 
@@ -691,17 +697,16 @@
   const AuthService = {
     getFirebaseAuth() {
       if (_fbAuthInstance) return _fbAuthInstance;
-      if (_fbInitAttempted) return null;
       const cfgObj = typeof window !== 'undefined' ? window.PROGY_FIREBASE_CONFIG : null;
       if (!cfgObj || !cfgObj.apiKey || typeof window.firebase === 'undefined' || !window.firebase.auth) {
         return null;
       }
-      _fbInitAttempted = true;
       try {
         if (!window.firebase.apps || window.firebase.apps.length === 0) {
           window.firebase.initializeApp(cfgObj);
         }
         _fbAuthInstance = window.firebase.auth();
+        _fbInitAttempted = true;
         return _fbAuthInstance;
       } catch (err) {
         console.warn('[PROGY_FIREBASE_INIT]', err?.message || err);
@@ -2742,7 +2747,7 @@
             ${ui.pwResetOpen ? `
               <div class="pw-reset-box stack">
                 <div class="row-between" style="flex-wrap:wrap;gap:8px;">
-                  <strong>📧 ${esc(lb.forgotResetTitle)}</strong>
+                  <strong>📧 ${AuthService.isFirebaseActive() ? 'Forgot password? Reset via Email Link' : esc(lb.forgotResetTitle)}</strong>
                   <button type="button" class="pill-btn" data-act="toggle-pw-reset">Close</button>
                 </div>
                 ${ui.pwResetNotice ? `<div class="auth-notice ${esc(ui.pwResetNotice.kind)}">${esc(ui.pwResetNotice.text)}</div>` : ''}
