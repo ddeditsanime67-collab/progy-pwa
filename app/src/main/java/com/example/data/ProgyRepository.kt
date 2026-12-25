@@ -1377,4 +1377,102 @@ class ProgyRepository(context: Context) {
       Result.failure(handleFirestoreError(e, OperationType.UPDATE, "users/${targetUser.userId}"))
     }
   }
+
+  // ---- Job Applications (FSSAI + Contract Paper + Formatted Phone + 50% Cashback Consent; Admins/Owner ONLY) ----
+
+  fun observeJobApplications(): Flow<List<JobApplicationDoc>> =
+    db.collection("jobApplications").snapshots()
+      .map { qs ->
+        qs.documents
+          .mapNotNull { it.toObject(JobApplicationDoc::class.java, est)?.copy(id = it.id) }
+          .sortedWith(
+            compareBy<JobApplicationDoc> { if (it.status == "PENDING") 0 else 1 }
+              .thenByDescending { it.createdAt?.seconds ?: 0L }
+          )
+      }
+      .catch { emit(emptyList()) }
+
+  suspend fun submitJobApplication(
+    applicant: UserProfile,
+    applicantName: String,
+    phoneRaw: String,
+    applyingRole: String,
+    fssaiCode: String,
+    fssaiPhotoBase64: String,
+    contractPhotoBase64: String,
+    agreed50PercentCashback: Boolean,
+    notes: String,
+  ): Result<String> {
+    return try {
+      val uid = requireUserId()
+      val cleanName = applicantName.trim().take(80)
+      require(cleanName.length >= 2) { "Please enter your full name." }
+      require(PhoneFormatUtil.isValidPhone(phoneRaw)) { "Enter a valid 10-digit Indian phone number (e.g. +91 98765 43210)." }
+      require(fssaiPhotoBase64.length >= 10 && fssaiPhotoBase64.length <= 350_000) { "Upload a clear photo of your FSSAI code/certificate." }
+      require(contractPhotoBase64.length >= 10 && contractPhotoBase64.length <= 350_000) { "Upload a clear photo of the signed contract paper." }
+      require(agreed50PercentCashback) { "You must agree to the 50% cashback & quality breach penalty clause." }
+      val safeRole = if (applyingRole.equals("DELIVERY", ignoreCase = true)) "DELIVERY" else "KITCHEN"
+      val formattedPhone = PhoneFormatUtil.formatIndianPhone(phoneRaw)
+      val ref = db.collection("jobApplications").document()
+      val payload = hashMapOf<String, Any?>(
+        "applicantUid" to uid,
+        "applicantEmail" to applicant.email.trim().lowercase(Locale.ROOT).take(160),
+        "applicantName" to cleanName,
+        "phone" to formattedPhone,
+        "applyingRole" to safeRole,
+        "fssaiCode" to fssaiCode.trim().take(40).ifBlank { null },
+        "fssaiPhotoBase64" to fssaiPhotoBase64,
+        "contractPhotoBase64" to contractPhotoBase64,
+        "agreed50PercentCashback" to true,
+        "notes" to notes.trim().take(400).ifBlank { null },
+        "status" to "PENDING",
+        "createdAt" to FieldValue.serverTimestamp(),
+        "updatedAt" to FieldValue.serverTimestamp(),
+      ).filterValues { it != null }
+      ref.set(payload).await()
+      Result.success(ref.id)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Result.failure(handleFirestoreError(e, OperationType.CREATE, "jobApplications"))
+    }
+  }
+
+  suspend fun reviewJobApplication(
+    appId: String,
+    status: String,
+    reviewNote: String,
+    reviewerName: String,
+  ): Result<Unit> {
+    return try {
+      val safeStatus = when (status.uppercase(Locale.ROOT)) {
+        "APPROVED" -> "APPROVED"
+        "REJECTED" -> "REJECTED"
+        else -> "PENDING"
+      }
+      val updates = hashMapOf<String, Any>(
+        "status" to safeStatus,
+        "reviewNote" to reviewNote.trim().take(300),
+        "reviewedByName" to reviewerName.trim().take(80).ifBlank { "Admin" },
+        "updatedAt" to FieldValue.serverTimestamp(),
+      )
+      db.collection("jobApplications").document(appId).update(updates).await()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Result.failure(handleFirestoreError(e, OperationType.UPDATE, "jobApplications/$appId"))
+    }
+  }
+
+  suspend fun deleteJobApplication(appId: String): Result<Unit> {
+    return try {
+      db.collection("jobApplications").document(appId).delete().await()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Result.failure(handleFirestoreError(e, OperationType.DELETE, "jobApplications/$appId"))
+    }
+  }
 }

@@ -151,6 +151,14 @@ class ProgyViewModel(
     }.catch { emit(emptyList()) }
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+  val jobApplications: StateFlow<List<JobApplicationDoc>> =
+    userProfile.flatMapLatest { state ->
+      val p = (state as? UiState.Success)?.data
+      val allowed = isOwnerEmail || (p != null && p.isAdminOrOwner)
+      if (allowed) repo.observeJobApplications() else flowOf(emptyList())
+    }.catch { emit(emptyList()) }
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
   val allOrdersOwner: StateFlow<List<OrderDoc>> =
     flowOf(isOwnerEmail).flatMapLatest { owner ->
       if (owner) repo.observeAllOrders() else flowOf(emptyList())
@@ -638,5 +646,36 @@ class ProgyViewModel(
     kitchenId: String? = targetUser.kitchenId,
   ) = runAction(if (kicked) "${targetUser.displayName} removed from team" else "Updated ${targetUser.displayName} (${newAdminLevel.lowercase()})") {
     repo.updateKitchenMemberGovernance(targetUser, actor, newRank, newAdminLevel, newRankScore, kicked, kitchenId)
+  }
+
+  fun submitJobApplication(
+    applicant: UserProfile,
+    applicantName: String,
+    phoneRaw: String,
+    applyingRole: String,
+    fssaiCode: String,
+    fssaiPhotoBase64: String,
+    contractPhotoBase64: String,
+    agreed50PercentCashback: Boolean,
+    notes: String,
+    onDone: () -> Unit = {},
+  ) = runAction("Job application submitted for Admin review! If approved, we will call you.", onDone) {
+    repo.submitJobApplication(
+      applicant, applicantName, phoneRaw, applyingRole, fssaiCode,
+      fssaiPhotoBase64, contractPhotoBase64, agreed50PercentCashback, notes,
+    )
+  }
+
+  fun reviewJobApplication(
+    appId: String,
+    status: String,
+    reviewNote: String,
+    reviewerName: String,
+  ) = runAction("Application marked ${status.lowercase()}!") {
+    repo.reviewJobApplication(appId, status, reviewNote, reviewerName)
+  }
+
+  fun deleteJobApplication(appId: String) = runAction("Application deleted") {
+    repo.deleteJobApplication(appId)
   }
 }

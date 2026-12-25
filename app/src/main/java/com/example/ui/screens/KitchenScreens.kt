@@ -59,6 +59,7 @@ fun KitchenDashboard(
 
   var tab by remember { mutableIntStateOf(0) }
   var showKitchenForm by remember { mutableStateOf(false) }
+  var showJobDialog by remember { mutableStateOf(false) }
   var showMenuForm by remember { mutableStateOf(false) }
   var editingMenuItem by remember { mutableStateOf<MenuItemDoc?>(null) }
   var sealingOrder by remember { mutableStateOf<OrderDoc?>(null) }
@@ -114,6 +115,14 @@ fun KitchenDashboard(
           ctaLabel = "Complete Onboarding & Contract",
           onCtaClick = { showKitchenForm = true },
         )
+        OutlinedButton(
+          onClick = { showJobDialog = true },
+          modifier = Modifier.fillMaxWidth().height(48.dp).testTag("kitchen_onboarding_job_btn"),
+        ) {
+          Icon(Icons.Filled.WorkOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+          Spacer(Modifier.width(8.dp))
+          Text("Job Application (Upload FSSAI & Contract)")
+        }
         ContractClauseCard(ProgyContracts.KITCHEN_CONTRACT_TITLE, ProgyContracts.KITCHEN_CONTRACT_CLAUSES)
       }
     } else {
@@ -293,6 +302,14 @@ fun KitchenDashboard(
                     Spacer(Modifier.width(6.dp))
                     Text("Edit Kitchen & FSSAI")
                   }
+                  Button(
+                    onClick = { showJobDialog = true },
+                    modifier = Modifier.fillMaxWidth().testTag("kitchen_profile_job_btn"),
+                  ) {
+                    Icon(Icons.Filled.WorkOutline, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Job: Upload FSSAI & Contract Paper")
+                  }
                 }
               }
             }
@@ -316,6 +333,20 @@ fun KitchenDashboard(
       onSave = { name, ownerName, phone, hygiene, addr, area, pin, lat, lng, spec, sig, eta, active, fssaiCert, branchId ->
         vm.saveKitchen(myKitchen?.id, profile.userId, name, ownerName, phone, hygiene, addr, area, pin, lat, lng, spec, sig, eta, active, fssaiCert, branchId) {
           showKitchenForm = false
+        }
+      },
+    )
+  }
+
+  if (showJobDialog) {
+    JobApplicationDialog(
+      profile = profile,
+      defaultRole = "KITCHEN",
+      busy = busy,
+      onDismiss = { showJobDialog = false },
+      onSubmit = { name, phone, role, fssaiCode, fssaiPhoto, contractPhoto, agreed50, notes ->
+        vm.submitJobApplication(profile, name, phone, role, fssaiCode, fssaiPhoto, contractPhoto, agreed50, notes) {
+          showJobDialog = false
         }
       },
     )

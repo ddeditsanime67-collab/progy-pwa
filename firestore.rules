@@ -88,6 +88,24 @@ service cloud.firestore {
         && isValidTimestamp(data.updatedAt);
     }
 
+    function isValidJobApplication(data) {
+      return data.applicantUid is string && data.applicantUid.size() >= 1 && data.applicantUid.size() <= 128
+        && data.applicantEmail is string && data.applicantEmail.size() <= 160
+        && data.applicantName is string && data.applicantName.size() >= 2 && data.applicantName.size() <= 80
+        && data.phone is string && data.phone.size() >= 10 && data.phone.size() <= 20
+        && data.applyingRole in ['KITCHEN', 'DELIVERY']
+        && (!('fssaiCode' in data) || (data.fssaiCode is string && data.fssaiCode.size() <= 40))
+        && data.fssaiPhotoBase64 is string && data.fssaiPhotoBase64.size() >= 10 && data.fssaiPhotoBase64.size() <= 350000
+        && data.contractPhotoBase64 is string && data.contractPhotoBase64.size() >= 10 && data.contractPhotoBase64.size() <= 350000
+        && data.agreed50PercentCashback is bool
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 400))
+        && data.status in ['PENDING', 'APPROVED', 'REJECTED']
+        && (!('reviewNote' in data) || (data.reviewNote is string && data.reviewNote.size() <= 300))
+        && (!('reviewedByName' in data) || (data.reviewedByName is string && data.reviewedByName.size() <= 80))
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
     function isValidRole(r) {
       return r in ['OWNER', 'CUSTOMER', 'KITCHEN', 'DELIVERY'];
     }
@@ -762,6 +780,31 @@ service cloud.firestore {
 
       allow delete: if isValidId(postId)
         && (isAdminOrOwner() || (hasRole('KITCHEN') && !isKicked() && existing().authorUid == request.auth.uid));
+    }
+
+    // ---- 10. Job Applications (FSSAI + Contract Paper + 50% Cashback Agreement; Admin/Owner Review ONLY) ----
+    match /jobApplications/{appId} {
+      allow get: if isAdminOrOwner() || (isSignedIn() && existing().applicantUid == request.auth.uid);
+      allow list: if isAdminOrOwner();
+
+      allow create: if isSignedIn()
+        && !isKicked()
+        && isValidId(appId)
+        && incoming().applicantUid == request.auth.uid
+        && incoming().status == 'PENDING'
+        && incoming().agreed50PercentCashback == true
+        && incoming().keys().hasAll(['applicantUid', 'applicantEmail', 'applicantName', 'phone', 'applyingRole', 'fssaiPhotoBase64', 'contractPhotoBase64', 'agreed50PercentCashback', 'status', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['applicantUid', 'applicantEmail', 'applicantName', 'phone', 'applyingRole', 'fssaiCode', 'fssaiPhotoBase64', 'contractPhotoBase64', 'agreed50PercentCashback', 'notes', 'status', 'reviewNote', 'reviewedByName', 'createdAt', 'updatedAt'])
+        && isValidJobApplication(incoming());
+
+      allow update: if isAdminOrOwner()
+        && isValidId(appId)
+        && isValidJobApplication(incoming())
+        && incoming().applicantUid == existing().applicantUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewNote', 'reviewedByName', 'updatedAt']);
+
+      allow delete: if isAdminOrOwner() && isValidId(appId);
     }
   }
 }

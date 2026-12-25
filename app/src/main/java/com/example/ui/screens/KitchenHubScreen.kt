@@ -42,6 +42,7 @@ fun KitchenHubContent(
 ) {
   val posts by vm.kitchenPosts.collectAsStateWithLifecycle()
   val allUsers by vm.allUsers.collectAsStateWithLifecycle()
+  val jobApps by vm.jobApplications.collectAsStateWithLifecycle()
   val kitchensState by vm.kitchens.collectAsStateWithLifecycle()
   val kitchens = (kitchensState as? UiState.Success)?.data.orEmpty()
   val busy by vm.busy.collectAsStateWithLifecycle()
@@ -51,21 +52,25 @@ fun KitchenHubContent(
       .filter { it.parsedRole == UserRole.KITCHEN || it.parsedRole == UserRole.OWNER || it.isPermanentOwner }
       .sortedWith(compareByDescending<UserProfile> { it.isPermanentOwner }.thenByDescending { it.isPromotedAdmin }.thenByDescending { it.rankScore })
   }
+  val pendingJobsCount = remember(jobApps) { jobApps.count { it.status == "PENDING" } }
 
   var showPostDialog by remember { mutableStateOf(false) }
-  var hubTab by remember { mutableIntStateOf(0) } // 0 = Festive Schemes & Ideas, 1 = Team Ranks & Admin Controls
+  var hubTab by remember { mutableIntStateOf(0) } // 0 = Posts, 1 = Team Ranks, 2 = Job Apps (Admins Only)
   var governanceTarget by remember { mutableStateOf<UserProfile?>(null) }
   var kickConfirmTarget by remember { mutableStateOf<UserProfile?>(null) }
 
   Column(modifier = modifier.fillMaxSize()) {
     Row(
-      modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+      modifier = Modifier
+        .fillMaxWidth()
+        .horizontalScroll(rememberScrollState())
+        .padding(horizontal = 16.dp, vertical = 10.dp),
       horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
       FilterChip(
         selected = hubTab == 0,
         onClick = { hubTab = 0 },
-        label = { Text("Festive Schemes & Ideas (${posts.size})") },
+        label = { Text("Schemes & Ideas (${posts.size})") },
         leadingIcon = { Icon(Icons.Filled.Campaign, contentDescription = null, modifier = Modifier.size(16.dp)) },
         modifier = Modifier.testTag("hub_tab_posts"),
       )
@@ -76,9 +81,24 @@ fun KitchenHubContent(
         leadingIcon = { Icon(Icons.Filled.Groups, contentDescription = null, modifier = Modifier.size(16.dp)) },
         modifier = Modifier.testTag("hub_tab_team"),
       )
+      if (profile.isAdminOrOwner) {
+        FilterChip(
+          selected = hubTab == 2,
+          onClick = { hubTab = 2 },
+          label = { Text("Job Apps (${if (pendingJobsCount > 0) "$pendingJobsCount new" else "${jobApps.size}"})") },
+          leadingIcon = { Icon(Icons.Filled.WorkOutline, contentDescription = null, modifier = Modifier.size(16.dp)) },
+          modifier = Modifier.testTag("hub_tab_jobs"),
+        )
+      }
     }
 
-    if (hubTab == 0) {
+    if (hubTab == 2 && profile.isAdminOrOwner) {
+      AdminJobApplicationsTab(
+        vm = vm,
+        profile = profile,
+        modifier = Modifier.fillMaxSize(),
+      )
+    } else if (hubTab == 0) {
       LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),

@@ -997,7 +997,7 @@ private fun CheckoutSheetContent(
           Text("100% Fee Transparency • No Hidden Charges", style = MaterialTheme.typography.labelLarge, color = Emerald600, fontWeight = FontWeight.Bold)
         }
         Text("Subtotal: ₹$subtotal • Packaging Fee: ₹0 • Delivery: ${if (deliveryFee == 0L) "FREE" else "₹$deliveryFee"} • GST (${appConfig.gstPercent}%): ₹$gst", style = MaterialTheme.typography.bodySmall, color = Slate700)
-        Text("Payments: Mock UPI/Card for instant testing or Cash on Delivery.", style = MaterialTheme.typography.labelSmall, color = Slate600)
+        Text("Payments: UPI, Card, or Cash on Delivery with transparent billing.", style = MaterialTheme.typography.labelSmall, color = Slate600)
       }
     }
     Text("Total Payable: ₹$total", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Slate900)

@@ -491,6 +491,49 @@ fun SettingsBoardScreen(
         }
       }
 
+      // 4b. Job & Partner Application (Upload FSSAI Code & Contract Paper)
+      var showJobDialog by remember { mutableStateOf(false) }
+      Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = PureWhite,
+        border = BorderStroke(1.dp, Saffron600.copy(alpha = 0.35f)),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(Icons.Filled.WorkOutline, contentDescription = null, tint = Saffron600)
+            Text("Job & Partner Application", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Slate900)
+          }
+          Text(
+            "Upload photo of your FSSAI code, signed contract paper, phone number (+91 format), and accept the 50% cashback penalty clause. Sent directly to Admins only.",
+            style = MaterialTheme.typography.bodySmall,
+            color = Slate600,
+          )
+          Button(
+            onClick = { showJobDialog = true },
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("settings_open_job_button"),
+          ) {
+            Icon(Icons.Filled.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Open Job Form & Upload Docs", fontWeight = FontWeight.Bold)
+          }
+        }
+      }
+      if (showJobDialog) {
+        JobApplicationDialog(
+          profile = profile,
+          defaultRole = if (profile.parsedRole == com.example.data.UserRole.DELIVERY) "DELIVERY" else "KITCHEN",
+          busy = busy,
+          onDismiss = { showJobDialog = false },
+          onSubmit = { name, appPhone, role, fssaiCode, fssaiPhoto, contractPhoto, agreed50, notes ->
+            vm.submitJobApplication(profile, name, appPhone, role, fssaiCode, fssaiPhoto, contractPhoto, agreed50, notes) {
+              showJobDialog = false
+            }
+          },
+        )
+      }
+
       // 5. Switch Account / Sign Out
       OutlinedButton(
         onClick = {

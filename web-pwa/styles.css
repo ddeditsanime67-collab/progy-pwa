@@ -1827,3 +1827,64 @@ html[data-theme="dark"] .profile-icon-btn {
   border-color: rgba(148, 163, 184, 0.25);
   color: #F8FAFC;
 }
+
+/* ============================================================
+   Job Applications, Phone Call Bar & Mobile-First Polish
+   ============================================================ */
+html, body {
+  overflow-x: hidden;
+  max-width: 100vw;
+}
+.job-photo-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+@media (min-width: 560px) {
+  .job-photo-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.phone-call-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--sky-soft);
+  border: 1px solid rgba(2, 132, 199, 0.2);
+}
+@media (max-width: 767px) {
+  .main, main, .app-shell {
+    padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+  .card {
+    padding: 14px;
+    border-radius: 16px;
+  }
+  .grid-2, .grid-3 {
+    grid-template-columns: 1fr !important;
+  }
+  .tabs-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .tabs-bar::-webkit-scrollbar { display: none; }
+  .tab-btn, .filter-chip, .pill-btn {
+    min-height: 44px;
+    white-space: nowrap;
+  }
+  .input, select, textarea {
+    font-size: 16px !important; /* Prevents iOS zoom on focus */
+    min-height: 46px;
+  }
+  .chips-scroll {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    flex-wrap: nowrap;
+    max-width: 100%;
+  }
+}
+

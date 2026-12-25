@@ -157,6 +157,52 @@ data class KitchenPostDoc(
 
 @Keep
 @IgnoreExtraProperties
+data class JobApplicationDoc(
+  @DocumentId val id: String = "",
+  val applicantUid: String = "",
+  val applicantEmail: String = "",
+  val applicantName: String = "",
+  val phone: String = "",
+  val applyingRole: String = UserRole.KITCHEN.name,
+  val fssaiCode: String = "",
+  val fssaiPhotoBase64: String = "",
+  val contractPhotoBase64: String = "",
+  val agreed50PercentCashback: Boolean = false,
+  val notes: String = "",
+  val status: String = "PENDING",
+  val reviewNote: String = "",
+  val reviewedByName: String = "",
+  val createdAt: Timestamp? = null,
+  val updatedAt: Timestamp? = null,
+)
+
+object PhoneFormatUtil {
+  fun digitsOnly(raw: String): String = raw.filter { it.isDigit() }
+
+  fun formatIndianPhone(raw: String): String {
+    val d = digitsOnly(raw).let {
+      if (it.length == 12 && it.startsWith("91")) it.substring(2) else it.takeLast(10)
+    }
+    return when {
+      d.isEmpty() -> ""
+      d.length <= 5 -> "+91 $d"
+      else -> "+91 ${d.substring(0, 5)} ${d.substring(5, minOf(10, d.length))}"
+    }
+  }
+
+  fun isValidPhone(raw: String): Boolean {
+    val d = digitsOnly(raw)
+    return (d.length == 10 && d[0] in '6'..'9') || (d.length == 12 && d.startsWith("91") && d[2] in '6'..'9')
+  }
+
+  fun dialUri(raw: String): String {
+    val d = digitsOnly(raw)
+    return if (d.length == 10) "tel:+91$d" else "tel:+$d"
+  }
+}
+
+@Keep
+@IgnoreExtraProperties
 data class AddressDoc(
   @DocumentId val id: String = "",
   val userId: String = "",
@@ -402,7 +448,7 @@ object GeoRouting {
 }
 
 object ProgyContracts {
-  val paymentMethods = listOf("UPI (Mock)", "Card (Mock)", "Cash on Delivery")
+  val paymentMethods = listOf("UPI", "Card", "Cash on Delivery")
   val upiApps = listOf("PhonePe", "Google Pay", "Paytm")
   val quickRatingTags = listOf("Great Taste", "Hot & Fresh", "Intact Packaging", "Fast Speed", "Generous Portion")
   val strictRefundReasons = listOf(

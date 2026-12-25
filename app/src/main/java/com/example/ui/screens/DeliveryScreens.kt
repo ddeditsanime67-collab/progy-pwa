@@ -40,6 +40,7 @@ fun DeliveryDashboard(
 
   var tab by remember { mutableIntStateOf(0) }
   var showProfileDialog by remember { mutableStateOf(false) }
+  var showJobDialog by remember { mutableStateOf(false) }
 
   val activeOrders = myDeliveries.filter { it.parsedStatus != OrderStatus.DELIVERED }
 
@@ -74,6 +75,14 @@ fun DeliveryDashboard(
           ctaLabel = "Complete Partner Onboarding",
           onCtaClick = { showProfileDialog = true },
         )
+        OutlinedButton(
+          onClick = { showJobDialog = true },
+          modifier = Modifier.fillMaxWidth().height(48.dp),
+        ) {
+          Icon(Icons.Filled.WorkOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+          Spacer(Modifier.width(8.dp))
+          Text("Job Application (Upload FSSAI & Contract)")
+        }
         ContractClauseCard(ProgyContracts.DELIVERY_CONTRACT_TITLE, ProgyContracts.DELIVERY_CONTRACT_CLAUSES)
       }
     } else {
@@ -239,6 +248,14 @@ fun DeliveryDashboard(
                   Text("Service Area: ${p.serviceArea} (${p.pinCode})", style = MaterialTheme.typography.bodySmall, color = Slate600)
                   Text("Signed by: ${p.signature}", style = MaterialTheme.typography.labelMedium, color = Emerald600)
                   OutlinedButton(onClick = { showProfileDialog = true }) { Text("Update Partner Details") }
+                  Button(
+                    onClick = { showJobDialog = true },
+                    modifier = Modifier.fillMaxWidth(),
+                  ) {
+                    Icon(Icons.Filled.WorkOutline, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Job: Upload FSSAI & Contract Paper")
+                  }
                 }
               }
             }
@@ -247,6 +264,20 @@ fun DeliveryDashboard(
         }
       }
     }
+  }
+
+  if (showJobDialog) {
+    JobApplicationDialog(
+      profile = profile,
+      defaultRole = "DELIVERY",
+      busy = busy,
+      onDismiss = { showJobDialog = false },
+      onSubmit = { name, phone, role, fssaiCode, fssaiPhoto, contractPhoto, agreed50, notes ->
+        vm.submitJobApplication(profile, name, phone, role, fssaiCode, fssaiPhoto, contractPhoto, agreed50, notes) {
+          showJobDialog = false
+        }
+      },
+    )
   }
 
   if (showProfileDialog) {

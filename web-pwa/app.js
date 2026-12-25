@@ -261,7 +261,7 @@
     { id: 'PhonePe UPI', label: 'PhonePe', icon: '🟣', type: 'UPI' },
     { id: 'Google Pay UPI', label: 'Google Pay', icon: '🔵', type: 'UPI' },
     { id: 'Paytm UPI', label: 'Paytm', icon: '💠', type: 'UPI' },
-    { id: 'Card (Mock)', label: 'Card', icon: '💳', type: 'CARD' },
+    { id: 'Card', label: 'Card', icon: '💳', type: 'CARD' },
     { id: 'Cash on Delivery', label: 'Cash on Delivery', icon: '💵', type: 'COD' },
   ];
   const PROMO_CODES = {
@@ -364,7 +364,7 @@
           branchId: 'br_bbsr_central',
           name: 'Royal Handi Biryani',
           ownerName: 'Farhan Qureshi',
-          phoneOrId: 'DEMO-KIT-101 • 98000-11223',
+          phoneOrId: '+91 98000 11223',
           hygieneId: 'FSSAI-OD-2026-88412',
           pickupAddress: 'Unit 7, Spice Plaza, Bapuji Nagar, 751009',
           specialty: 'Biryani • North Indian',
@@ -390,7 +390,7 @@
           branchId: 'br_bbsr_central',
           name: 'Ghar Ka Tiffin',
           ownerName: 'Sunita Mohanty',
-          phoneOrId: 'DEMO-KIT-204 • 98000-44556',
+          phoneOrId: '+91 98000 44556',
           hygieneId: 'FSSAI-OD-2026-66201',
           pickupAddress: 'House 22, Lane 3, Saheed Nagar, 751007',
           specialty: 'Daily Tiffin • Healthy Bowls • Pure Veg',
@@ -416,7 +416,7 @@
           branchId: 'br_bbsr_patia',
           name: 'Dakshin Spice Kitchen',
           ownerName: 'Karthik Iyer',
-          phoneOrId: 'DEMO-KIT-309 • 98000-77889',
+          phoneOrId: '+91 98000 77889',
           hygieneId: 'FSSAI-OD-2026-99104',
           pickupAddress: '112 Temple Road, Patia, 751024',
           specialty: 'South Indian • Pure Veg',
@@ -437,7 +437,7 @@
         },
       ],
       deliveryPartners: [
-        { id: 'dp_aarav', fullName: 'Aarav Verma', phoneOrId: 'DEMO-DP-01 • 97000-33445', vehicleType: 'Bike', licenseOrId: 'DL-OD-2026-DEMO', serviceArea: 'Saheed Nagar & Central', onboarded: true, contractSigned: true, signedAt: '15 Dec 2026, 08:20 AM', signature: 'Aarav Verma', completedDeliveries: 14, earnings: 1890, onTimeStreak: 9 },
+        { id: 'dp_aarav', fullName: 'Aarav Verma', phoneOrId: '+91 97000 33445', vehicleType: 'Bike', licenseOrId: 'DL-OD-2026-8412', serviceArea: 'Saheed Nagar & Central', onboarded: true, contractSigned: true, signedAt: '15 Dec 2026, 08:20 AM', signature: 'Aarav Verma', completedDeliveries: 14, earnings: 1890, onTimeStreak: 9 },
       ],
       subscriptions: [
         { id: 'sub_101', planName: 'Everyday Home Tiffin', price: 120, mealType: 'Lunch', daysPerWeek: 5, durationLabel: '14-day', timeSlot: '12:30 PM – 1:15 PM', kitchenId: 'kit_ghar', kitchenName: 'Ghar Ka Tiffin', deliveryAddress: fmtAddr(addresses[0]), status: 'Active', upcomingDates: ['Wed, 23 Dec', 'Thu, 24 Dec', 'Fri, 25 Dec', 'Mon, 28 Dec', 'Tue, 29 Dec'] },
@@ -643,6 +643,10 @@
     handoffPendingPhoto: null,
     kitchenFssaiPhoto: null,
     deliveryIdPhoto: null,
+    jobFssaiPhoto: null,
+    jobContractPhoto: null,
+    jobAppPhone: '',
+    jobAppRole: 'KITCHEN',
     prevTab: null,
     pwResetOpen: false,
     pwResetEmail: '',
@@ -954,6 +958,9 @@
           createdAt: 'Sample Idea',
         },
       ];
+    }
+    if (!Array.isArray(data.jobApplications)) {
+      data.jobApplications = [];
     }
     if (!ui.hubTab) ui.hubTab = 'POSTS';
   }
@@ -1498,7 +1505,7 @@
             <div class="card" style="padding:0;overflow:hidden;border-color:var(--emerald-100);">
               <div style="position:relative;height:110px;">
                 <img src="./assets/veggies.jpg" alt="${esc(b.name)}" style="width:100%;height:100%;object-fit:cover;" onerror="this.onerror=null;this.src='./assets/tiffin.jpg';" />
-                <span class="chip-badge badge-emerald" style="position:absolute;top:8px;left:8px;">Phase 2 Preview</span>
+                <span class="chip-badge badge-emerald" style="position:absolute;top:8px;left:8px;">Fresh Sample</span>
               </div>
               <div style="padding:12px;" class="stack">
                 <strong>${esc(b.name)}</strong>
@@ -1833,23 +1840,85 @@
     const ownerMode = isVerifiedOwner();
     const adminMode = isPromotedAdmin();
     const posts = data.kitchenPosts || [];
+    const jobApps = [...(data.jobApplications || [])].sort((a, b) => (a.status === 'PENDING' ? 0 : 1) - (b.status === 'PENDING' ? 0 : 1));
+    const pendingJobsCount = jobApps.filter((a) => a.status === 'PENDING').length;
     const team = [...(data.teamMembers || [])].sort((a, b) => (b.permanent ? 10 : b.adminLevel === 'ADMIN' ? 5 : 0) + (b.rankScore || 0) - ((a.permanent ? 10 : a.adminLevel === 'ADMIN' ? 5 : 0) + (a.rankScore || 0)));
     const catLabels = { FESTIVE_SCHEME: '🎉 Festive Scheme', IDEA: '💡 New Idea', OFFER: '🏷 Promo / Banner', UPDATE: '📢 Kitchen Update' };
+    const activeSub = (ui.hubTab === 'JOBS' && adminMode) ? 'JOBS' : (ui.hubTab === 'TEAM' ? 'TEAM' : 'POSTS');
 
     return `
       <div class="stack anim-rise">
         <div class="card row-between" style="flex-wrap:wrap;gap:10px;">
           <div>
             <h2 style="margin:0;">🎉 Kitchen Community Hub</h2>
-            <div class="muted small">Festive schemes, banners &amp; ideas — visible ONLY to Kitchen team, Admins &amp; Owner.</div>
+            <div class="muted small">Festive schemes, banners, team ranks${adminMode ? ' &amp; job applications' : ''} — Kitchen &amp; Admin only.</div>
           </div>
-          <div class="row" style="gap:8px;">
-            <button type="button" class="filter-chip ${ui.hubTab !== 'TEAM' ? 'active' : ''}" data-act="hub-subtab" data-sub="POSTS">📢 Festive Schemes &amp; Ideas (${posts.length})</button>
-            <button type="button" class="filter-chip ${ui.hubTab === 'TEAM' ? 'active' : ''}" data-act="hub-subtab" data-sub="TEAM">👥 Team Ranks &amp; Admins (${team.length})</button>
+          <div class="chips-scroll" style="padding:0;gap:8px;">
+            <button type="button" class="filter-chip ${activeSub === 'POSTS' ? 'active' : ''}" data-act="hub-subtab" data-sub="POSTS">📢 Schemes &amp; Ideas (${posts.length})</button>
+            <button type="button" class="filter-chip ${activeSub === 'TEAM' ? 'active' : ''}" data-act="hub-subtab" data-sub="TEAM">👥 Team Ranks (${team.length})</button>
+            ${adminMode ? `<button type="button" class="filter-chip ${activeSub === 'JOBS' ? 'active' : ''}" data-act="hub-subtab" data-sub="JOBS">📋 Job Apps (${pendingJobsCount > 0 ? pendingJobsCount + ' new' : jobApps.length})</button>` : ''}
           </div>
         </div>
 
-        ${ui.hubTab !== 'TEAM' ? `
+        ${activeSub === 'JOBS' && adminMode ? `
+          <div class="card stack">
+            <h3 style="margin:0;">📋 Job Applications (Admins Only)</h3>
+            <div class="muted small">Inspect uploaded FSSAI code photo, signed contract paper photo, 50% cashback consent &amp; call approved applicants directly.</div>
+          </div>
+          ${jobApps.length === 0 ? `
+            <div class="card stack" style="text-align:center;padding:28px 16px;">
+              <div style="font-size:32px;">📂</div>
+              <strong>No job applications submitted yet</strong>
+              <div class="small muted">When kitchen or delivery applicants tap the Job button, upload their FSSAI code photo, contract paper photo, and phone number, they will appear here for Admin review.</div>
+            </div>
+          ` : `
+            <div class="stack">
+              ${jobApps.map((app) => {
+                const stCls = app.status === 'APPROVED' ? 'badge-emerald' : app.status === 'REJECTED' ? 'badge-crimson' : 'badge-amber';
+                const digits = String(app.phone || '').replace(/\D/g, '');
+                const dialHref = digits.length === 10 ? `tel:+91${digits}` : `tel:+${digits}`;
+                return `
+                  <div class="card stack" style="border-color:${app.status === 'APPROVED' ? 'var(--emerald)' : 'var(--slate-200)'};">
+                    <div class="row-between" style="flex-wrap:wrap;gap:8px;">
+                      <div>
+                        <strong style="font-size:16px;">${esc(app.applicantName)}</strong>
+                        <div class="small muted">${esc(app.applyingRole)} • ${esc(app.applicantEmail || '')} • ${esc(app.submittedAt || '')}</div>
+                      </div>
+                      <span class="chip-badge ${stCls}">${esc(app.status)}</span>
+                    </div>
+                    <div class="phone-call-bar">
+                      <div>
+                        <div class="small muted">Applicant Phone</div>
+                        <strong class="mono" style="font-size:15px;">${esc(app.phone)}</strong>
+                      </div>
+                      <a class="btn emerald" href="${dialHref}" style="text-decoration:none;min-height:44px;padding:0 16px;display:inline-flex;align-items:center;gap:6px;">📞 Call</a>
+                    </div>
+                    ${app.fssaiCode ? `<div class="small"><strong>FSSAI Code:</strong> <span class="mono">${esc(app.fssaiCode)}</span></div>` : ''}
+                    <div class="job-photo-grid">
+                      <div class="stack" style="gap:4px;">
+                        <div class="small muted"><strong>FSSAI Code Photo</strong></div>
+                        ${app.fssaiPhotoUrl ? `<img src="${app.fssaiPhotoUrl}" alt="FSSAI code photo" class="thumb-preview" style="max-height:160px;width:100%;object-fit:cover;" />` : '<div class="callout slate small">No photo</div>'}
+                      </div>
+                      <div class="stack" style="gap:4px;">
+                        <div class="small muted"><strong>Contract Paper Photo</strong></div>
+                        ${app.contractPhotoUrl ? `<img src="${app.contractPhotoUrl}" alt="Contract paper photo" class="thumb-preview" style="max-height:160px;width:100%;object-fit:cover;" />` : '<div class="callout slate small">No photo</div>'}
+                      </div>
+                    </div>
+                    <div class="row" style="gap:8px;flex-wrap:wrap;">
+                      <span class="chip-badge ${app.agreed50Percent ? 'badge-emerald' : 'badge-crimson'}">${app.agreed50Percent ? '✓ 50% Cashback / Quality Penalty Agreed' : '50% Penalty Missing'}</span>
+                    </div>
+                    ${app.notes ? `<div class="small" style="color:var(--slate-700);"><strong>Notes:</strong> ${esc(app.notes)}</div>` : ''}
+                    <div class="row" style="gap:8px;flex-wrap:wrap;">
+                      ${app.status !== 'APPROVED' ? `<button type="button" class="btn emerald" style="flex:1 1 120px;min-height:44px;" data-act="hub-app-status" data-id="${esc(app.id)}" data-status="APPROVED">Approve</button>` : ''}
+                      ${app.status !== 'REJECTED' ? `<button type="button" class="btn outline" style="flex:1 1 120px;min-height:44px;color:var(--crimson);border-color:var(--crimson);" data-act="hub-app-status" data-id="${esc(app.id)}" data-status="REJECTED">Reject</button>` : ''}
+                      <button type="button" class="pill-btn" style="color:var(--crimson);min-height:44px;" data-act="hub-app-delete" data-id="${esc(app.id)}">Delete</button>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `}
+        ` : activeSub === 'POSTS' ? `
           <div class="card stack">
             <h3>Post a Festive Scheme, Idea, or Banner</h3>
             <form class="stack" id="kitchen-hub-post-form">
@@ -1873,7 +1942,7 @@
                 <textarea class="input" id="hub-post-body" name="body" rows="3" placeholder="Share your dish idea, festive packaging plan, or branch discount proposal..." required></textarea>
               </div>
               <div class="row-between" style="flex-wrap:wrap;gap:10px;align-items:center;">
-                <div>
+                <div style="flex:1 1 220px;">
                   <label class="field-label" for="hub-post-banner">Photo / Banner (Optional — PNG/JPG/WEBP ≤ 5 MB)</label>
                   <input class="input" id="hub-post-banner" type="file" accept="image/png,image/jpeg,image/webp" />
                   ${ui.hubPostBanner ? `<div class="small" style="color:var(--emerald);margin-top:4px;">✓ Banner attached</div>` : ''}
@@ -1889,7 +1958,7 @@
               <div class="card stack" style="border-color:${p.status === 'FEATURED' ? 'var(--saffron)' : 'var(--slate-200)'};">
                 ${p.bannerUrl ? `<img src="${esc(p.bannerUrl)}" alt="${esc(p.title)}" class="thumb-preview" style="max-height:180px;width:100%;object-fit:cover;" onerror="this.onerror=null;this.src='./assets/hero.jpg';" />` : ''}
                 <div class="row-between" style="gap:6px;flex-wrap:wrap;">
-                  <div class="row" style="gap:6px;">
+                  <div class="row" style="gap:6px;flex-wrap:wrap;">
                     <span class="chip-badge ${p.status === 'FEATURED' ? 'badge-saffron' : 'badge-emerald'}">${esc(catLabels[p.category] || p.category)}</span>
                     ${p.status === 'FEATURED' ? '<span class="chip-badge badge-saffron">★ FEATURED</span>' : ''}
                   </div>
@@ -2335,12 +2404,12 @@
           <div class="trust-card">
             <div class="trust-icon">✓</div>
             <h4>No Hidden Charges</h4>
-            <p>No surprise app fees, unlock charges, or automatic billing. All checkout flows inside this prototype are clearly labeled demo.</p>
+            <p>Transparent billing with zero surprise app fees, unlock charges, or automatic billing across every order.</p>
           </div>
           <div class="trust-card">
             <div class="trust-icon">∞</div>
             <h4>No Subscriptions Required</h4>
-            <p>Never locks you into a paid app subscription. Daily meal schedules inside the app are optional demo features only.</p>
+            <p>Never locks you into a paid app subscription. Daily meal schedules are completely optional for convenience.</p>
           </div>
         </div>
 
@@ -2836,6 +2905,69 @@
               </div>
             `).join('')}
           </div>
+        </div>
+
+        <div class="card stack" style="border-color:var(--saffron);">
+          <div class="row-between" style="flex-wrap:wrap;gap:8px;">
+            <div>
+              <h3 style="font-size:18px;margin:0;">📝 Apply for Job — Upload FSSAI &amp; Contract Paper</h3>
+              <div class="small muted">Submitted to Admins only. If approved, an Admin will call your formatted phone number.</div>
+            </div>
+            <span class="chip-badge badge-saffron">Admin Review</span>
+          </div>
+          <form class="stack" id="job-application-form">
+            <div class="grid-2" style="gap:10px;">
+              <div>
+                <label class="field-label" for="job-app-role">Applying For *</label>
+                <select class="input" id="job-app-role" name="applyingRole">
+                  <option value="KITCHEN" ${isDelivery ? '' : 'selected'}>Cloud Kitchen / Chef</option>
+                  <option value="DELIVERY" ${isDelivery ? 'selected' : ''}>Delivery Partner</option>
+                </select>
+              </div>
+              <div>
+                <label class="field-label" for="job-app-name">Full Name *</label>
+                <input class="input" id="job-app-name" name="applicantName" value="${esc(st.fullName || ui.authSession?.name || '')}" placeholder="Your full name" required />
+              </div>
+            </div>
+            <div class="grid-2" style="gap:10px;">
+              <div>
+                <label class="field-label" for="job-app-phone">Phone Number (+91 XXXXX XXXXX) *</label>
+                <input class="input mono" id="job-app-phone" name="phone" type="tel" inputmode="tel" value="${esc(ui.jobAppPhone || st.phone || '')}" placeholder="+91 98765 43210" required />
+                <div class="small muted">We will call this number if your application is approved.</div>
+              </div>
+              <div>
+                <label class="field-label" for="job-app-fssai-code">FSSAI License / Code ID (Optional)</label>
+                <input class="input mono" id="job-app-fssai-code" name="fssaiCode" placeholder="e.g., 12026001001234" />
+              </div>
+            </div>
+            <div class="job-photo-grid">
+              <div class="upload-box">
+                <label class="field-label" for="job-fssai-file">📷 Upload Photo of FSSAI Code *</label>
+                <input class="input" id="job-fssai-file" type="file" accept="image/png,image/jpeg,image/webp" />
+                <div class="small" style="color:${ui.jobFssaiPhoto ? 'var(--emerald)' : 'var(--crimson)'};">${ui.jobFssaiPhoto ? '✓ FSSAI photo attached' : '⚠ Required (PNG/JPG/WEBP ≤ 5 MB)'}</div>
+                ${ui.jobFssaiPhoto ? `<img src="${ui.jobFssaiPhoto}" class="thumb-preview" style="max-height:140px;width:100%;object-fit:cover;" alt="FSSAI code preview" />` : ''}
+              </div>
+              <div class="upload-box">
+                <label class="field-label" for="job-contract-file">📄 Upload Photo of Contract Paper *</label>
+                <input class="input" id="job-contract-file" type="file" accept="image/png,image/jpeg,image/webp" />
+                <div class="small" style="color:${ui.jobContractPhoto ? 'var(--emerald)' : 'var(--crimson)'};">${ui.jobContractPhoto ? '✓ Contract paper attached' : '⚠ Required (PNG/JPG/WEBP ≤ 5 MB)'}</div>
+                ${ui.jobContractPhoto ? `<img src="${ui.jobContractPhoto}" class="thumb-preview" style="max-height:140px;width:100%;object-fit:cover;" alt="Contract paper preview" />` : ''}
+              </div>
+            </div>
+            <div>
+              <label class="field-label" for="job-app-notes">Experience / Area Notes (Optional)</label>
+              <textarea class="input" id="job-app-notes" name="notes" rows="2" placeholder="Your branch area, cooking specialty, or delivery experience..."></textarea>
+            </div>
+            <div class="callout amber stack" style="gap:6px;">
+              <strong>50% Cashback &amp; Quality Breach Penalty Policy</strong>
+              <div class="small">Verified photo-proof issues (spilled food, missing items, damaged packaging, spoilage, or excessive oiliness) trigger a 50% cashback deducted from the kitchen settlement ledger. Thermal bags (Scheduled Lunches), food-grade foil wrap (On-Demand ≤ 3.5 km), and tamper-evident seals are mandatory.</div>
+              <label class="row" style="gap:8px;align-items:flex-start;cursor:pointer;margin-top:4px;">
+                <input type="checkbox" name="agreed50" id="job-app-agree50" style="width:20px;height:20px;margin-top:2px;" required />
+                <span class="small" style="font-weight:700;color:var(--slate-900);">I agree to the 50% cashback penalty clause &amp; FSSAI contract terms.</span>
+              </label>
+            </div>
+            <button type="submit" class="btn emerald full" style="min-height:48px;font-size:15px;">Submit Job Application to Admins</button>
+          </form>
         </div>
 
         ${isKitchen || isDelivery ? `
@@ -3890,8 +4022,27 @@
     }
     if (act === 'hub-subtab') {
       if (ui.role !== 'OWNER' && ui.role !== 'KITCHEN') { showToast('Kitchen Hub is restricted to Kitchen & Admin accounts.', 'error'); return; }
-      ui.hubTab = el.dataset.sub === 'TEAM' ? 'TEAM' : 'POSTS';
+      const sub = el.dataset.sub;
+      if (sub === 'JOBS' && !isPromotedAdmin()) { showToast('Job Applications are visible to Admins only.', 'error'); return; }
+      ui.hubTab = (sub === 'JOBS' || sub === 'TEAM') ? sub : 'POSTS';
       render(); return;
+    }
+    if (act === 'hub-app-status') {
+      if (!isPromotedAdmin()) { showToast('Admin access required to review applications.', 'error'); return; }
+      const app = (data.jobApplications || []).find((a) => a.id === el.dataset.id);
+      if (!app) return;
+      const next = el.dataset.status === 'APPROVED' ? 'APPROVED' : 'REJECTED';
+      app.status = next;
+      save();
+      showToast(next === 'APPROVED' ? `Approved! Call ${app.applicantName} at ${app.phone}.` : `Marked ${app.applicantName} as Rejected.`, next === 'APPROVED' ? 'success' : 'info');
+      render(); return;
+    }
+    if (act === 'hub-app-delete') {
+      if (!isPromotedAdmin()) { showToast('Admin access required.', 'error'); return; }
+      const idx = (data.jobApplications || []).findIndex((a) => a.id === el.dataset.id);
+      if (idx < 0) return;
+      data.jobApplications.splice(idx, 1);
+      save(); showToast('Application deleted', 'success'); render(); return;
     }
     if (act === 'hub-like-post') {
       if (ui.role !== 'OWNER' && ui.role !== 'KITCHEN') { showToast('Kitchen Hub is restricted to Kitchen & Admin accounts.', 'error'); return; }
@@ -4245,6 +4396,26 @@
         render();
       };
       reader.readAsDataURL(f);
+    }
+    if (e.target.id === 'job-fssai-file' || e.target.id === 'job-contract-file') {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      const err = validateUploadFile(f);
+      if (err) { showToast(err, 'error'); e.target.value = ''; return; }
+      if (!f.type.startsWith('image/')) { showToast('Please upload a PNG, JPG, or WEBP photo.', 'error'); e.target.value = ''; return; }
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (e.target.id === 'job-fssai-file') {
+          ui.jobFssaiPhoto = reader.result;
+          showToast('FSSAI code photo attached!', 'success');
+        } else {
+          ui.jobContractPhoto = reader.result;
+          showToast('Contract paper photo attached!', 'success');
+        }
+        render();
+      };
+      reader.readAsDataURL(f);
+      return;
     }
     if (e.target.id === 'hub-post-banner') {
       const f = e.target.files?.[0];
@@ -4849,6 +5020,48 @@
       if (existingIdx >= 0) data.teamMembers[existingIdx] = record;
       else data.teamMembers.push(record);
       save(); showToast(`${name} added as ${adminLevel}!`, 'success'); render();
+    } else if (f.id === 'job-application-form') {
+      const applicantName = String(fd.get('applicantName') || '').trim();
+      const rawPhone = String(fd.get('phone') || '').trim();
+      const digits = rawPhone.replace(/\D/g, '');
+      const local10 = digits.length === 12 && digits.startsWith('91') ? digits.slice(2) : digits;
+      if (applicantName.length < 2) { showToast('Enter your full name.', 'error'); return; }
+      if (!/^[6-9]\d{9}$/.test(local10)) { showToast('Enter a valid 10-digit mobile number (e.g., +91 98765 43210).', 'error'); return; }
+      if (!ui.jobFssaiPhoto) { showToast('Please upload a photo of your FSSAI code.', 'error'); return; }
+      if (!ui.jobContractPhoto) { showToast('Please upload a photo of the signed contract paper.', 'error'); return; }
+      if (!fd.get('agreed50')) { showToast('Please agree to the 50% cashback penalty clause.', 'error'); return; }
+      const formattedPhone = `+91 ${local10.slice(0, 5)} ${local10.slice(5, 10)}`;
+      data.jobApplications = data.jobApplications || [];
+      data.jobApplications.unshift({
+        id: 'ja_' + Date.now(),
+        applicantName,
+        applicantEmail: currentUserEmail() || String(S.get().email || ''),
+        phone: formattedPhone,
+        applyingRole: String(fd.get('applyingRole') || 'KITCHEN'),
+        fssaiCode: String(fd.get('fssaiCode') || '').trim(),
+        fssaiPhotoUrl: ui.jobFssaiPhoto,
+        contractPhotoUrl: ui.jobContractPhoto,
+        agreed50Percent: true,
+        notes: String(fd.get('notes') || '').trim(),
+        status: 'PENDING',
+        submittedAt: dateStr(),
+      });
+      ui.jobFssaiPhoto = null;
+      ui.jobContractPhoto = null;
+      ui.jobAppPhone = '';
+      save();
+      showToast('Application submitted to Admins! If approved, we will call you.', 'success');
+      render();
+    }
+  });
+
+  document.addEventListener('input', (e) => {
+    if (e.target && e.target.id === 'job-app-phone') {
+      const digits = String(e.target.value || '').replace(/\D/g, '');
+      const local = digits.length === 12 && digits.startsWith('91') ? digits.slice(2) : digits.slice(0, 10);
+      const formatted = local.length === 0 ? '' : local.length <= 5 ? `+91 ${local}` : `+91 ${local.slice(0, 5)} ${local.slice(5, 10)}`;
+      e.target.value = formatted;
+      ui.jobAppPhone = formatted;
     }
   });
 

@@ -958,5 +958,94 @@ test('permanent owner, admin promotion, worker ranking/kicking, and kitchen-only
   await assertSucceeds(ownerDb.doc('users/kitchen2').update({ kicked: false, updatedAt: pastDate(100) }));
 });
 
+test('jobApplications require FSSAI photo, contract photo, 50% cashback consent, and admin-only review', async () => {
+  const ownerDb = testEnv.authenticatedContext('owner1', { email: OWNER_EMAIL, email_verified: true }).firestore();
+  const kitchenAdminDb = testEnv.authenticatedContext('kadmin1', { email: 'kadmin@example.com', email_verified: true }).firestore();
+  const applicantDb = testEnv.authenticatedContext('app1', { email: 'applicant@example.com', email_verified: true }).firestore();
+  const workerDb = testEnv.authenticatedContext('worker1', { email: 'worker@example.com', email_verified: true }).firestore();
+  const now = pastDate();
+
+  await assertSucceeds(
+    kitchenAdminDb.doc('users/kadmin1').set({
+      userId: 'kadmin1',
+      email: 'kadmin@example.com',
+      displayName: 'Promoted Branch Admin',
+      phone: '9800000021',
+      role: 'KITCHEN',
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    ownerDb.doc('users/kadmin1').update({
+      adminLevel: 'ADMIN',
+      rankScore: 5,
+      kicked: false,
+      updatedAt: pastDate(200),
+    })
+  );
+  await assertSucceeds(
+    workerDb.doc('users/worker1').set({
+      userId: 'worker1',
+      email: 'worker@example.com',
+      displayName: 'Regular Worker',
+      phone: '9800000022',
+      role: 'KITCHEN',
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  const validApp = {
+    applicantUid: 'app1',
+    applicantEmail: 'applicant@example.com',
+    applicantName: 'Ramesh Kitchens',
+    phone: '+91 98765 43210',
+    applyingRole: 'KITCHEN',
+    fssaiCode: '12026001001234',
+    fssaiPhotoBase64: 'AAAABBBBCCCCDDDDEEEEFFFF1111',
+    contractPhotoBase64: 'AAAABBBBCCCCDDDDEEEEFFFF2222',
+    agreed50PercentCashback: true,
+    notes: 'Ready for BBSR Patia zone',
+    status: 'PENDING',
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  // Reject missing 50% cashback consent
+  await assertFails(applicantDb.doc('jobApplications/ja_noconsent').set({ ...validApp, agreed50PercentCashback: false }));
+  // Reject missing contract photo
+  await assertFails(applicantDb.doc('jobApplications/ja_nocontract').set({ ...validApp, contractPhotoBase64: '' }));
+  // Reject pre-approved status spoofing
+  await assertFails(applicantDb.doc('jobApplications/ja_spoof').set({ ...validApp, status: 'APPROVED' }));
+  // Valid submit succeeds
+  await assertSucceeds(applicantDb.doc('jobApplications/ja_valid').set(validApp));
+
+  // Applicant can read their own application, but CANNOT list all or approve it
+  await assertSucceeds(applicantDb.doc('jobApplications/ja_valid').get());
+  await assertFails(applicantDb.collection('jobApplications').get());
+  await assertFails(applicantDb.doc('jobApplications/ja_valid').update({ status: 'APPROVED', updatedAt: pastDate(100) }));
+
+  // Regular non-admin worker CANNOT read/list/approve
+  await assertFails(workerDb.doc('jobApplications/ja_valid').get());
+  await assertFails(workerDb.collection('jobApplications').get());
+  await assertFails(workerDb.doc('jobApplications/ja_valid').update({ status: 'APPROVED', updatedAt: pastDate(100) }));
+
+  // Promoted Admin CAN list and approve
+  await assertSucceeds(kitchenAdminDb.collection('jobApplications').get());
+  await assertSucceeds(
+    kitchenAdminDb.doc('jobApplications/ja_valid').update({
+      status: 'APPROVED',
+      reviewNote: 'Verified FSSAI & contract — calling applicant now',
+      reviewedByName: 'Promoted Branch Admin',
+      updatedAt: pastDate(100),
+    })
+  );
+
+  // Permanent Owner can delete
+  await assertSucceeds(ownerDb.doc('jobApplications/ja_valid').delete());
+});
+
+
 
 
