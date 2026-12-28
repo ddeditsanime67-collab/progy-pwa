@@ -1,28 +1,28 @@
 :root {
-  --saffron: #EA580C;
-  --saffron-dark: #C2410C;
-  --saffron-soft: #FFF7ED;
-  --saffron-100: #FFEDD5;
+  --saffron: #047857;
+  --saffron-dark: #064E3B;
+  --saffron-soft: #ECFDF5;
+  --saffron-100: #D1FAE5;
   --emerald: #059669;
   --emerald-bright: #10B981;
   --emerald-soft: #ECFDF5;
   --emerald-100: #D1FAE5;
-  --amber: #D97706;
-  --amber-bright: #F59E0B;
-  --amber-soft: #FFFBEB;
-  --amber-100: #FEF3C7;
+  --amber: #0F1714;
+  --amber-bright: #10B981;
+  --amber-soft: #F0FDF9;
+  --amber-100: #CCFBF1;
   --crimson: #DC2626;
   --crimson-dark: #B91C1C;
   --crimson-soft: #FEF2F2;
   --crimson-100: #FEE2E2;
   --sky: #0284C7;
   --sky-soft: #E0F2FE;
-  --bg: #F8FAFC;
+  --bg: #F4F7F5;
   --surface: #FFFFFF;
-  --slate-900: #0F172A;
-  --slate-800: #1E293B;
-  --slate-700: #334155;
-  --slate-600: #475569;
+  --slate-900: #090D0B;
+  --slate-800: #131B17;
+  --slate-700: #28352F;
+  --slate-600: #42524B;
   --slate-500: #64748B;
   --slate-200: #E2E8F0;
   --slate-100: #F1F5F9;
@@ -473,7 +473,7 @@ label.field-label { display: block; font-size: 12px; font-weight: 600; color: va
 /* Download Page & Trust Badges */
 a.btn, a.pill-btn { text-decoration: none; }
 .dl-hero {
-  background: linear-gradient(135deg, #0F172A 0%, #1E293B 60%, #7C2D12 100%);
+  background: linear-gradient(135deg, #090D0B 0%, #111C17 58%, #064E3B 100%);
   color: #fff;
   border-radius: 22px;
   padding: 26px 22px;
@@ -654,7 +654,7 @@ a.btn, a.pill-btn { text-decoration: none; }
   height: 4px;
   width: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #FFEDD5, #EA580C, #10B981, #F59E0B, #EA580C, #FFEDD5);
+  background: linear-gradient(90deg, #090D0B, #047857, #10B981, #064E3B, #10B981, #090D0B);
   background-size: 200% 100%;
   animation: progyRibbonShimmer 3.2s linear infinite;
 }
@@ -673,7 +673,7 @@ a.btn, a.pill-btn { text-decoration: none; }
   position: absolute;
   inset: -6px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(234,88,12,0.34) 0%, rgba(16,185,129,0.16) 52%, transparent 72%);
+  background: radial-gradient(circle, rgba(16,185,129,0.34) 0%, rgba(4,120,87,0.18) 52%, transparent 72%);
   animation: progyPulseAura 2.4s ease-in-out infinite;
   pointer-events: none;
 }
@@ -785,7 +785,7 @@ a.btn, a.pill-btn { text-decoration: none; }
   justify-content: center;
   padding: 20px 14px;
   background:
-    radial-gradient(circle at 12% 16%, rgba(234,88,12,0.16), transparent 42%),
+    radial-gradient(circle at 12% 16%, rgba(4,120,87,0.20), transparent 44%),
     radial-gradient(circle at 86% 84%, rgba(16,185,129,0.16), transparent 44%),
     var(--bg);
 }
@@ -852,7 +852,7 @@ a.btn, a.pill-btn { text-decoration: none; }
 .role-option-card.selected {
   border-color: var(--saffron);
   background: var(--saffron-soft);
-  box-shadow: 0 4px 12px rgba(234, 88, 12, 0.12);
+  box-shadow: 0 4px 12px rgba(4, 120, 87, 0.16);
 }
 .otp-verify-row {
   display: flex;
@@ -940,7 +940,7 @@ a.btn, a.pill-btn { text-decoration: none; }
   color: var(--emerald);
 }
 .pending-banner {
-  border: 1.5px solid var(--amber, #F59E0B);
+  border: 1.5px solid var(--emerald-bright, #10B981);
   background: var(--amber-soft);
   color: var(--slate-900);
   border-radius: 14px;
@@ -964,21 +964,21 @@ a.btn, a.pill-btn { text-decoration: none; }
    Dark Theme Support ([data-theme="dark"])
    ============================================================ */
 html[data-theme="dark"] {
-  --bg: #0B1120;
-  --surface: #111827;
-  --slate-900: #F1F5F9;
-  --slate-800: #E2E8F0;
-  --slate-700: #CBD5E1;
-  --slate-600: #94A3B8;
-  --slate-500: #94A3B8;
-  --slate-200: #1F2937;
-  --slate-100: #1E293B;
-  --saffron-soft: rgba(234, 88, 12, 0.14);
-  --saffron-100: rgba(234, 88, 12, 0.25);
-  --emerald-soft: rgba(16, 185, 129, 0.14);
-  --emerald-100: rgba(16, 185, 129, 0.28);
-  --amber-soft: rgba(245, 158, 11, 0.14);
-  --amber-100: rgba(245, 158, 11, 0.28);
+  --bg: #070B09;
+  --surface: #0E1512;
+  --slate-900: #ECFDF5;
+  --slate-800: #D1FAE5;
+  --slate-700: #A7C4B8;
+  --slate-600: #7F9F91;
+  --slate-500: #7F9F91;
+  --slate-200: #1C2923;
+  --slate-100: #131E19;
+  --saffron-soft: rgba(16, 185, 129, 0.16);
+  --saffron-100: rgba(16, 185, 129, 0.28);
+  --emerald-soft: rgba(16, 185, 129, 0.16);
+  --emerald-100: rgba(16, 185, 129, 0.30);
+  --amber-soft: rgba(5, 150, 105, 0.18);
+  --amber-100: rgba(16, 185, 129, 0.28);
   --crimson-soft: rgba(220, 38, 38, 0.14);
   --crimson-100: rgba(220, 38, 38, 0.30);
   --sky-soft: rgba(2, 132, 199, 0.18);
@@ -1039,8 +1039,8 @@ html[data-theme="dark"] .upi-tile {
   color: #F1F5F9;
 }
 html[data-theme="dark"] .upi-tile.active {
-  background: rgba(234, 88, 12, 0.18);
-  border-color: var(--saffron);
+  background: rgba(16, 185, 129, 0.20);
+  border-color: var(--emerald-bright);
 }
 
 /* ============================================================
@@ -1249,7 +1249,7 @@ html[data-theme="dark"] .toast.info { background: #1E293B; border: 1px solid #33
 .spinner {
   width: 18px;
   height: 18px;
-  border: 2.5px solid rgba(234, 88, 12, 0.25);
+  border: 2.5px solid rgba(4, 120, 87, 0.30);
   border-top-color: var(--saffron);
   border-radius: 50%;
   animation: spin 0.7s linear infinite;
@@ -1422,9 +1422,9 @@ html[data-theme="dark"] .live-map-card {
    Production Ops: Rule-based Pairing, Group Cart, OTP, KDS, Offline
    ============================================================ */
 .offline-banner {
-  background: #FEF3C7;
-  color: #92400E;
-  border-bottom: 1px solid #F59E0B;
+  background: #090D0B;
+  color: #D1FAE5;
+  border-bottom: 1px solid #10B981;
   text-align: center;
   font-size: 12.5px;
   font-weight: 700;
@@ -1498,7 +1498,7 @@ html[data-theme="dark"] .live-map-card {
   gap: 10px;
   color: #F8FAFC;
 }
-.kds-ticket.urgent { border-color: #F59E0B; }
+.kds-ticket.urgent { border-color: #10B981; }
 .kds-ticket.ready { border-color: #10B981; }
 .kds-ticket-title {
   font-size: 20px;
@@ -1539,9 +1539,9 @@ html[data-theme="dark"] .live-map-card {
   gap: 8px;
 }
 .busy-badge {
-  background: #FEF3C7;
-  color: #92400E;
-  border: 1px solid #F59E0B;
+  background: #090D0B;
+  color: #6EE7B7;
+  border: 1px solid #10B981;
   padding: 3px 9px;
   border-radius: 999px;
   font-size: 11px;
@@ -1708,7 +1708,7 @@ body {
 }
 .profile-icon-btn:hover {
   border-color: var(--saffron);
-  box-shadow: 0 2px 10px rgba(234, 88, 12, 0.14);
+  box-shadow: 0 2px 10px rgba(4, 120, 87, 0.18);
 }
 .profile-icon-btn:active {
   transform: scale(0.97);
@@ -1887,4 +1887,74 @@ html, body {
     max-width: 100%;
   }
 }
+
+/* ============================================================
+   Auto-Update Notification Banner (Site & PWA)
+   ============================================================ */
+.update-banner {
+  position: sticky;
+  top: 0;
+  z-index: 95;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  background: linear-gradient(90deg, #0F172A 0%, #1E293B 65%, #065F46 100%);
+  color: #F8FAFC;
+  border-bottom: 2px solid #10B981;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.25);
+}
+.update-banner-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 200px;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.update-banner-text small {
+  color: rgba(241, 245, 249, 0.82);
+  font-size: 11.5px;
+}
+.update-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.update-banner .btn-update-now {
+  min-height: 44px;
+  padding: 8px 16px;
+  border-radius: 12px;
+  border: 0;
+  background: #10B981;
+  color: #FFFFFF;
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+}
+.update-banner .btn-update-later {
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.08);
+  color: #F8FAFC;
+  font-weight: 600;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.update-banner-card {
+  border-radius: 14px;
+  margin-bottom: 12px;
+  position: static;
+}
+html[data-theme="dark"] .update-banner {
+  background: linear-gradient(90deg, #064E3B 0%, #0F172A 100%);
+  border-bottom-color: #34D399;
+}
+
 

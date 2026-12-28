@@ -62,7 +62,7 @@ fun ProgyTopBar(
           horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
           Text(
-            text = strings.appName,
+            text = LocalBrandName.current.ifBlank { strings.appName },
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.ExtraBold,
             color = Slate900,

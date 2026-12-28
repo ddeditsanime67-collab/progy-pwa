@@ -432,6 +432,26 @@ class ProgyRepository(context: Context) {
         "supportEmail" to config.supportEmail.trim().take(160),
         "supportPhone" to config.supportPhone.trim().take(24),
         "refundPolicyText" to config.refundPolicyText.trim().take(500),
+        "latestApkVersionCode" to config.latestApkVersionCode.coerceIn(1L, 100000L),
+        "latestApkVersionName" to config.latestApkVersionName.trim().ifBlank { "1.0" }.take(32),
+        "apkDownloadUrl" to config.apkDownloadUrl.trim().let {
+          if (it.startsWith("https://", ignoreCase = true)) it.take(300) else DEFAULT_APK_DOWNLOAD_URL
+        },
+        "updateNotes" to config.updateNotes.trim().take(400),
+        "forceUpdate" to config.forceUpdate,
+        "appLogoUrl" to config.appLogoUrl.trim().let {
+          if (it.isEmpty() || it.startsWith("https://", ignoreCase = true)) it.take(300) else ""
+        },
+        "appLogoBase64" to config.appLogoBase64.take(160000),
+        "merchantUpiId" to config.merchantUpiId.trim().let {
+          if (it.isEmpty() || Regex("^[a-zA-Z0-9._-]+@[a-zA-Z0-9._-]+$").matches(it)) it.take(100)
+          else throw IllegalArgumentException("Enter a valid UPI ID (e.g., business@okaxis) or leave blank.")
+        },
+        "merchantPayeeName" to config.merchantPayeeName.trim().take(80),
+        "upiEnabled" to config.upiEnabled,
+        "cardEnabled" to config.cardEnabled,
+        "codEnabled" to config.codEnabled,
+        "paymentGatewayNote" to config.paymentGatewayNote.trim().take(200),
         "updatedAt" to FieldValue.serverTimestamp(),
       )
       db.collection("appConfig").document("global").set(data).await()

@@ -5,6 +5,8 @@
   const AUTH_SESSION_KEY = 'progy_auth_session_v1';
   const ALLOWED_UPLOAD_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'];
   const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB
+  const APP_WEB_VERSION = '2026.12.28-v8';
+  const VERSION_MANIFEST_URL = './version.json';
   const APK_FILE = './progy-android.apk';
   const APK_FILENAME = 'Progy.apk';
   const APK_SIZE_LABEL = '40 MB';
@@ -213,23 +215,31 @@
   const KITCHEN_CLAUSES = MULTILINGUAL_CONTRACTS.kitchen.en.clauses;
   const DELIVERY_CLAUSES = MULTILINGUAL_CONTRACTS.delivery.en.clauses;
 
+  function activeBrandLogo() {
+    const c = (typeof data !== 'undefined' && data && data.appConfig) ? data.appConfig : {};
+    if (c.logoDataUrl && /^data:image\/(png|jpeg|jpg|webp);base64,/i.test(c.logoDataUrl)) return c.logoDataUrl;
+    if (c.logoUrl && /^https:\/\//i.test(c.logoUrl)) return c.logoUrl;
+    return './assets/logo.jpg';
+  }
+
   function progyEmblemHtml(isSmall = false) {
+    const bName = (typeof data !== 'undefined' && data && data.appConfig && data.appConfig.brandName) ? data.appConfig.brandName : 'Progy';
     return `
       <div class="progy-orbit-emblem ${isSmall ? 'sm' : ''}">
         <div class="aura"></div>
         <svg class="orbit-svg" viewBox="0 0 100 100" aria-hidden="true">
           <g class="progy-orbit-ring">
-            <circle cx="50" cy="50" r="44" fill="none" stroke="#EA580C" stroke-width="2.4" stroke-dasharray="10 12" stroke-linecap="round" opacity="0.85" />
+            <circle cx="50" cy="50" r="44" fill="none" stroke="#047857" stroke-width="2.4" stroke-dasharray="10 12" stroke-linecap="round" opacity="0.9" />
             <circle cx="94" cy="50" r="3.6" fill="#10B981" />
           </g>
           <g class="progy-orbit-ring-rev">
-            <circle cx="50" cy="50" r="36" fill="none" stroke="#10B981" stroke-width="1.5" stroke-dasharray="16 20" stroke-linecap="round" opacity="0.65" />
+            <circle cx="50" cy="50" r="36" fill="none" stroke="#090D0B" stroke-width="1.6" stroke-dasharray="16 20" stroke-linecap="round" opacity="0.55" />
           </g>
-          <path class="progy-steam-wisp" d="M38 22 C35 16, 41 12, 38 6" fill="none" stroke="#FB923C" stroke-width="2.1" stroke-linecap="round" />
-          <path class="progy-steam-wisp" d="M50 20 C47 14, 53 10, 50 4" fill="none" stroke="#FBBF24" stroke-width="2.1" stroke-linecap="round" />
+          <path class="progy-steam-wisp" d="M38 22 C35 16, 41 12, 38 6" fill="none" stroke="#10B981" stroke-width="2.1" stroke-linecap="round" />
+          <path class="progy-steam-wisp" d="M50 20 C47 14, 53 10, 50 4" fill="none" stroke="#059669" stroke-width="2.1" stroke-linecap="round" />
           <path class="progy-steam-wisp" d="M62 22 C59 16, 65 12, 62 6" fill="none" stroke="#34D399" stroke-width="2.1" stroke-linecap="round" />
         </svg>
-        <img src="./assets/logo.jpg" alt="Progy emblem" />
+        <img src="${esc(activeBrandLogo())}" alt="${esc(bName)} logo" />
       </div>
     `;
   }
@@ -345,6 +355,14 @@
       ],
       appConfig: {
         brandName: 'Progy',
+        logoUrl: '',
+        logoDataUrl: '',
+        merchantUpiId: '',
+        merchantPayeeName: '',
+        upiEnabled: true,
+        cardEnabled: true,
+        codEnabled: true,
+        paymentGatewayNote: '',
         announcementBanner: '🎉 Use code PROGY50 for ₹50 off ₹199+ • Live thermal tracking active across Odisha!',
         deliveryFee: 29,
         packagingFee: 10,
@@ -647,6 +665,12 @@
     jobContractPhoto: null,
     jobAppPhone: '',
     jobAppRole: 'KITCHEN',
+    updateAvailable: null,
+    updateDismissed: false,
+    checkingUpdates: false,
+    lastUpdateCheck: null,
+    pendingLogoDataUrl: null,
+    resetLogoRequested: false,
     prevTab: null,
     pwResetOpen: false,
     pwResetEmail: '',
@@ -679,7 +703,7 @@
     };
     const score = Object.values(checks).filter(Boolean).length;
     const label = score <= 1 ? 'Weak' : score <= 3 ? 'Fair' : score === 4 ? 'Good' : 'Strong';
-    const color = score <= 1 ? '#DC2626' : score <= 3 ? '#F59E0B' : '#10B981';
+    const color = score <= 1 ? '#DC2626' : score <= 3 ? '#047857' : '#10B981';
     return { checks, score, pct: (score / 5) * 100, label, color, valid: score >= 4 && checks.length };
   }
 
@@ -1161,9 +1185,137 @@
     }
   }
 
-  // Register Service Worker & Capture Install Prompt
+  // Register Service Worker, Detect Site Updates & Capture Install Prompt
+  let swRegistration = null;
+  let swRefreshing = false;
+
+  function renderUpdateBanner(asCard = false) {
+    const info = ui.updateAvailable;
+    if (!info || (ui.updateDismissed && !info.mandatory)) return '';
+    const title = info.version
+      ? `New Progy Update Available (${esc(info.version)})`
+      : 'New Progy Site Update Ready';
+    const notes = info.notes
+      ? esc(info.notes)
+      : 'Tap Update Now to load the latest features, fixes, and security updates.';
+    const hasApk = info.apkUrl && /^https:\/\//i.test(info.apkUrl) && info.apkVersionName;
+    return `
+      <div class="update-banner ${asCard ? 'update-banner-card' : ''}" role="alert" data-testid="update-banner">
+        <div class="update-banner-text">
+          <strong>🚀 ${title}</strong>
+          <small>${notes}</small>
+        </div>
+        <div class="update-banner-actions">
+          ${hasApk ? `<a class="btn-update-later" href="${esc(info.apkUrl)}" target="_blank" rel="noopener">APK v${esc(info.apkVersionName)}</a>` : ''}
+          <button type="button" class="btn-update-now" data-act="apply-update">Update Now</button>
+          ${info.mandatory ? '' : `<button type="button" class="btn-update-later" data-act="dismiss-update">Later</button>`}
+        </div>
+      </div>
+    `;
+  }
+
+  function setSwUpdateAvailable(worker) {
+    if (!ui.updateAvailable) {
+      ui.updateAvailable = {
+        version: 'Latest',
+        notes: 'A new version of Progy is ready. Refresh to apply it immediately.',
+        mandatory: false,
+        swWaiting: worker || null,
+      };
+    } else {
+      ui.updateAvailable.swWaiting = worker || ui.updateAvailable.swWaiting;
+    }
+    ui.updateDismissed = false;
+    render();
+  }
+
+  async function checkForWebUpdates(manual = false) {
+    if (ui.checkingUpdates) return;
+    ui.checkingUpdates = true;
+    if (manual) render();
+    try {
+      if (swRegistration && typeof swRegistration.update === 'function') {
+        swRegistration.update().catch(() => {});
+      }
+      const res = await fetch(`${VERSION_MANIFEST_URL}?t=${Date.now()}`, { cache: 'no-store' });
+      if (res && res.ok) {
+        const json = await res.json();
+        ui.lastUpdateCheck = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        const remoteVer = typeof json.webVersion === 'string' ? json.webVersion.trim() : '';
+        if (remoteVer && remoteVer !== APP_WEB_VERSION) {
+          ui.updateAvailable = {
+            version: remoteVer,
+            notes: typeof json.releaseNotes === 'string' ? json.releaseNotes : '',
+            mandatory: Boolean(json.mandatory),
+            apkVersionName: typeof json.apkVersionName === 'string' ? json.apkVersionName : '',
+            apkUrl: typeof json.apkUrl === 'string' && /^https:\/\//i.test(json.apkUrl) ? json.apkUrl : '',
+            swWaiting: swRegistration?.waiting || ui.updateAvailable?.swWaiting || null,
+          };
+          ui.updateDismissed = false;
+          if (manual) showToast(`Update available: ${remoteVer}`, 'info');
+        } else if (swRegistration?.waiting) {
+          setSwUpdateAvailable(swRegistration.waiting);
+        } else if (manual) {
+          showToast(`You're on the latest version (${APP_WEB_VERSION})!`, 'success');
+        }
+      } else if (manual) {
+        showToast('Unable to check updates right now. Please try again.', 'error');
+      }
+    } catch {
+      if (manual) showToast('Offline or update server unreachable.', 'error');
+    } finally {
+      ui.checkingUpdates = false;
+      render();
+    }
+  }
+
+  async function applyWebUpdate() {
+    const waiting = ui.updateAvailable?.swWaiting || swRegistration?.waiting;
+    if (waiting) {
+      try { waiting.postMessage({ type: 'SKIP_WAITING' }); } catch {}
+    }
+    try {
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+    } catch {}
+    if (!swRefreshing) {
+      swRefreshing = true;
+      setTimeout(() => { window.location.reload(); }, 180);
+    }
+  }
+
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (swRefreshing) return;
+      swRefreshing = true;
+      window.location.reload();
+    });
+    navigator.serviceWorker.register('./sw.js').then((reg) => {
+      swRegistration = reg;
+      if (reg.waiting && navigator.serviceWorker.controller) {
+        setSwUpdateAvailable(reg.waiting);
+      }
+      reg.addEventListener('updatefound', () => {
+        const nw = reg.installing;
+        if (!nw) return;
+        nw.addEventListener('statechange', () => {
+          if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+            setSwUpdateAvailable(nw);
+          }
+        });
+      });
+    }).catch(() => {});
+  }
+  setTimeout(() => { checkForWebUpdates(false); }, 1500);
+  setInterval(() => {
+    if (!document.hidden) checkForWebUpdates(false);
+  }, 5 * 60 * 1000);
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) checkForWebUpdates(false);
+    });
   }
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
@@ -1325,9 +1477,31 @@
 
         <div class="stack" style="gap:6px;">
           <label class="field-label">Payment Method (UPI / Cards / COD)</label>
-          <div class="upi-grid">
-            ${PAYMENT_METHODS.map((pm) => `<button type="button" class="upi-tile ${ui.paymentMethod === pm.id ? 'active' : ''}" data-act="pick-payment" data-pay="${esc(pm.id)}"><span>${pm.icon}</span><span>${esc(pm.label)}</span></button>`).join('')}
-          </div>
+          ${(() => {
+            const c = cfg();
+            const allowed = PAYMENT_METHODS.filter((pm) => (pm.type === 'UPI' ? c.upiEnabled !== false : pm.type === 'CARD' ? c.cardEnabled !== false : c.codEnabled !== false));
+            const list = allowed.length ? allowed : PAYMENT_METHODS.filter((pm) => pm.type === 'COD');
+            if (!list.some((x) => x.id === ui.paymentMethod) && list[0]) ui.paymentMethod = list[0].id;
+            const isUpi = list.find((x) => x.id === ui.paymentMethod)?.type === 'UPI';
+            const upiId = (c.merchantUpiId || '').trim();
+            const upiLink = upiId && upiId.includes('@')
+              ? `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(c.merchantPayeeName || c.brandName || 'Progy')}&am=${total}&cu=INR`
+              : '';
+            return `
+              <div class="upi-grid">
+                ${list.map((pm) => `<button type="button" class="upi-tile ${ui.paymentMethod === pm.id ? 'active' : ''}" data-act="pick-payment" data-pay="${esc(pm.id)}"><span>${pm.icon}</span><span>${esc(pm.label)}</span></button>`).join('')}
+              </div>
+              ${isUpi && upiId ? `
+                <div class="callout emerald small stack" style="gap:6px;">
+                  <div class="row-between" style="flex-wrap:wrap;gap:6px;">
+                    <span><strong>UPI ID:</strong> <span class="mono">${esc(upiId)}</span></span>
+                    <button type="button" class="pill-btn" data-act="copy-merchant-upi">Copy UPI</button>
+                  </div>
+                  ${upiLink ? `<a class="btn emerald full" href="${esc(upiLink)}">Pay ₹${total} via UPI App</a>` : ''}
+                </div>` : ''}
+              ${c.paymentGatewayNote ? `<div class="small muted">${esc(c.paymentGatewayNote)}</div>` : ''}
+            `;
+          })()}
         </div>
 
         <div class="callout slate">
@@ -1683,8 +1857,8 @@
               <rect width="360" height="150" fill="url(#grid)" />
               <path d="M 48 102 C 115 26, 235 124, 312 52" fill="none" stroke="rgba(15,23,42,0.16)" stroke-width="6" stroke-linecap="round" />
               <path d="M 48 102 C 115 26, 235 124, 312 52" fill="none" stroke="#10B981" stroke-width="3.5" stroke-dasharray="7 6" stroke-linecap="round" />
-              <circle cx="48" cy="102" r="9" fill="#EA580C" />
-              <text x="48" y="125" text-anchor="middle" font-size="10" font-weight="700" fill="#EA580C">Kitchen</text>
+              <circle cx="48" cy="102" r="9" fill="#047857" />
+              <text x="48" y="125" text-anchor="middle" font-size="10" font-weight="700" fill="#047857">Kitchen</text>
               <circle cx="312" cy="52" r="9" fill="#059669" />
               <text x="312" y="36" text-anchor="middle" font-size="10" font-weight="700" fill="#059669">You</text>
               <circle class="rider-pulse" cx="${riderX}" cy="${Math.round(78 + Math.sin(meta.idx) * 14)}" r="10" fill="rgba(2,132,199,0.3)" />
@@ -2516,6 +2690,7 @@
     return `
       <div class="login-gate">
         <div class="login-card login-simple">
+          ${renderUpdateBanner(true)}
           <div class="progy-thermal-ribbon"></div>
           <div class="row-between" style="gap:10px;align-items:center;">
             <div class="row" style="gap:10px;align-items:center;">
@@ -2816,20 +2991,47 @@
       </div>
 
       <form class="card stack" id="owner-config-form">
-        <h3>🛠 Global Editable Platform Settings (Owner Only)</h3>
+        <h3>🛠 Brand, Logo &amp; Global Settings (Owner Only)</h3>
+        <div class="row" style="gap:12px;align-items:center;flex-wrap:wrap;">
+          <img src="${esc(ui.resetLogoRequested ? './assets/logo.jpg' : (ui.pendingLogoDataUrl || activeBrandLogo()))}" alt="Brand logo preview" style="width:54px;height:54px;border-radius:14px;object-fit:cover;border:2px solid var(--saffron);" />
+          <div class="stack" style="gap:6px;flex:1 1 200px;">
+            <label class="field-label" for="owner-logo-file">Upload Custom Brand Logo (PNG/JPG/WEBP ≤ 5 MB)</label>
+            <input class="input" id="owner-logo-file" type="file" accept="image/png,image/jpeg,image/webp" />
+          </div>
+          <button type="button" class="pill-btn" data-act="reset-brand-logo">Reset Logo</button>
+        </div>
         <div class="grid-3">
           <div><label class="field-label">Brand Name</label><input class="input" name="brandName" value="${esc(cfg().brandName || 'Progy')}" required /></div>
-          <div><label class="field-label">Delivery Fee (₹)</label><input class="input" type="number" name="deliveryFee" value="${cfg().deliveryFee}" min="0" /></div>
-          <div><label class="field-label">Packaging Fee (₹)</label><input class="input" type="number" name="packagingFee" value="${cfg().packagingFee ?? 10}" min="0" /></div>
+          <div style="grid-column:span 2;"><label class="field-label">Logo Image URL (Optional HTTPS)</label><input class="input" name="logoUrl" value="${esc(cfg().logoUrl || '')}" placeholder="https://example.com/logo.png" /></div>
         </div>
         <div class="grid-3">
+          <div><label class="field-label">Delivery Fee (₹)</label><input class="input" type="number" name="deliveryFee" value="${cfg().deliveryFee}" min="0" /></div>
+          <div><label class="field-label">Packaging Fee (₹)</label><input class="input" type="number" name="packagingFee" value="${cfg().packagingFee ?? 10}" min="0" /></div>
           <div><label class="field-label">Free Delivery Above (₹)</label><input class="input" type="number" name="freeDeliveryThreshold" value="${cfg().freeDeliveryThreshold}" min="0" /></div>
+        </div>
+        <div class="grid-3">
           <div><label class="field-label">GST %</label><input class="input" type="number" name="gstPercent" value="${cfg().gstPercent}" min="0" max="40" /></div>
           <div><label class="field-label">On-Demand Zone (km)</label><input class="input" type="number" step="0.5" name="onDemandMaxKm" value="${cfg().onDemandMaxKm}" min="0.5" /></div>
+          <div><label class="field-label">Support Phone</label><input class="input" name="supportPhone" value="${esc(cfg().supportPhone || '')}" /></div>
         </div>
+        <div class="divider"></div>
+        <h4 style="margin:0;">💳 Safe Checkout Payment Settings</h4>
+        <div class="callout emerald small">
+          <strong>Security Rule:</strong> Only enter public checkout display details here (UPI ID, payee name, and method toggles). Never enter Razorpay/Stripe secret keys, API secrets, or bank passwords inside the site or app — keep gateway secrets strictly on a secure server backend.
+        </div>
+        <div class="grid-2">
+          <div><label class="field-label">Merchant UPI ID (Public)</label><input class="input" name="merchantUpiId" value="${esc(cfg().merchantUpiId || '')}" placeholder="yourbusiness@okaxis" /></div>
+          <div><label class="field-label">Payee Display Name</label><input class="input" name="merchantPayeeName" value="${esc(cfg().merchantPayeeName || '')}" placeholder="Your Brand Name" /></div>
+        </div>
+        <div class="row" style="gap:14px;flex-wrap:wrap;">
+          <label class="row small" style="gap:6px;"><input type="checkbox" name="upiEnabled" ${cfg().upiEnabled !== false ? 'checked' : ''} /> Enable UPI</label>
+          <label class="row small" style="gap:6px;"><input type="checkbox" name="cardEnabled" ${cfg().cardEnabled !== false ? 'checked' : ''} /> Enable Card</label>
+          <label class="row small" style="gap:6px;"><input type="checkbox" name="codEnabled" ${cfg().codEnabled !== false ? 'checked' : ''} /> Enable Cash on Delivery</label>
+        </div>
+        <div><label class="field-label">Checkout Payment Note (Optional)</label><input class="input" name="paymentGatewayNote" value="${esc(cfg().paymentGatewayNote || '')}" placeholder="e.g. Direct UPI QR or Cash on Delivery accepted" /></div>
         <div><label class="field-label">Live Announcement Banner</label><input class="input" name="announcementBanner" value="${esc(cfg().announcementBanner || '')}" /></div>
         <div><label class="field-label">Refund Policy Copy</label><textarea class="input" name="refundPolicyText" rows="2">${esc(cfg().refundPolicyText || REFUND_RULE)}</textarea></div>
-        <button class="btn emerald full" type="submit">Save Global Configuration</button>
+        <button class="btn emerald full" type="submit">Save Brand, Logo &amp; Payment Settings</button>
       </form>
 
       <div class="card stack">
@@ -3195,7 +3397,9 @@
 
           <div class="card stack" style="grid-column:1 / -1;">
             <h3>🛡 ${esc(lb.supportLegal)}</h3>
+            <div class="small muted">Web Version: <strong>${esc(APP_WEB_VERSION)}</strong>${ui.lastUpdateCheck ? ` • Checked ${esc(ui.lastUpdateCheck)}` : ''}</div>
             <div class="row" style="gap:10px;flex-wrap:wrap;">
+              <button type="button" class="btn emerald" data-act="check-updates" ${ui.checkingUpdates ? 'disabled' : ''}>🔄 ${ui.checkingUpdates ? 'Checking…' : 'Check for Updates'}</button>
               <button type="button" class="btn outline" data-act="open-help">❓ ${esc(lb.helpSupport)}</button>
               <button type="button" class="btn outline" data-act="open-privacy">📄 ${esc(lb.privacyPolicy)}</button>
               <button type="button" class="btn slate" data-act="logout-session">🚪 ${esc(lb.logout)}</button>
@@ -3305,6 +3509,8 @@
 
             <div class="drawer-section">
               <div class="drawer-section-title"><span>🛡 ${esc(L().supportLegal)}</span></div>
+              <div class="small muted" style="margin-bottom:4px;">Version: <strong>${esc(APP_WEB_VERSION)}</strong>${ui.lastUpdateCheck ? ` • ${esc(ui.lastUpdateCheck)}` : ''}</div>
+              <button type="button" class="btn emerald full" data-act="check-updates" ${ui.checkingUpdates ? 'disabled' : ''}>🔄 ${ui.checkingUpdates ? 'Checking…' : 'Check for Updates'}</button>
               <button type="button" class="btn outline full" data-act="open-help">❓ ${esc(L().helpSupport)}</button>
               <button type="button" class="btn outline full" data-act="open-privacy">📄 ${esc(L().privacyPolicy)}</button>
               <button type="button" class="btn slate full" data-act="logout-session">🚪 ${esc(L().logout || 'Log Out')}</button>
@@ -3317,6 +3523,9 @@
   }
 
   function render() {
+    if (typeof document !== 'undefined' && cfg()?.brandName) {
+      document.title = `${cfg().brandName} — Multilingual Food Delivery & Quality Accountability`;
+    }
     if (ui.showLoginGate) {
       document.getElementById('app').innerHTML = renderLoginGate();
       renderSettingsDrawer();
@@ -3388,6 +3597,7 @@
                 : ui.role === 'KITCHEN' ? renderKitchenView() : renderDeliveryView();
 
     document.getElementById('app').innerHTML = `
+      ${renderUpdateBanner(false)}
       ${renderHeader()}
       ${renderTabs()}
       <main class="container">${body}</main>
@@ -3681,6 +3891,21 @@
       S.update({ multiBranchEnabled: false });
       showToast('Showing kitchens from all branches', 'info');
       render(); return;
+    }
+    if (act === 'check-updates') { checkForWebUpdates(true); return; }
+    if (act === 'apply-update') { applyWebUpdate(); return; }
+    if (act === 'dismiss-update') { ui.updateDismissed = true; render(); return; }
+    if (act === 'reset-brand-logo') {
+      ui.pendingLogoDataUrl = null;
+      ui.resetLogoRequested = true;
+      showToast('Logo reset to default. Click Save to apply.', 'info');
+      render(); return;
+    }
+    if (act === 'copy-merchant-upi') {
+      const upi = (cfg().merchantUpiId || '').trim();
+      if (upi && navigator.clipboard) navigator.clipboard.writeText(upi).catch(() => {});
+      showToast(upi ? `Copied UPI ID: ${upi}` : 'No UPI ID configured yet.', upi ? 'success' : 'info');
+      return;
     }
     if (act === 'open-help') { ui.drawerOpen = false; ui.modal = { type: 'HELP' }; renderSettingsDrawer(); renderModal(); return; }
     if (act === 'open-privacy') { ui.drawerOpen = false; ui.modal = { type: 'PRIVACY' }; renderSettingsDrawer(); renderModal(); return; }
@@ -4417,6 +4642,22 @@
       reader.readAsDataURL(f);
       return;
     }
+    if (e.target.id === 'owner-logo-file') {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      const err = validateUploadFile(f);
+      if (err) { showToast(err, 'error'); e.target.value = ''; return; }
+      if (!f.type.startsWith('image/')) { showToast('Please upload a PNG, JPG, or WEBP logo image.', 'error'); e.target.value = ''; return; }
+      const reader = new FileReader();
+      reader.onload = () => {
+        ui.pendingLogoDataUrl = reader.result;
+        ui.resetLogoRequested = false;
+        showToast('New logo preview ready! Click Save to apply.', 'success');
+        render();
+      };
+      reader.readAsDataURL(f);
+      return;
+    }
     if (e.target.id === 'hub-post-banner') {
       const f = e.target.files?.[0];
       if (f) {
@@ -4503,18 +4744,42 @@
       });
       save(); showToast('New branch added!', 'success'); render();
     } else if (f.id === 'owner-config-form') {
+      const rawLogoUrl = String(fd.get('logoUrl') || '').trim();
+      if (rawLogoUrl && !/^https:\/\//i.test(rawLogoUrl)) {
+        showToast('Logo URL must start with https://', 'error');
+        return;
+      }
+      const rawUpi = String(fd.get('merchantUpiId') || '').trim();
+      if (rawUpi && !/^[a-zA-Z0-9._-]+@[a-zA-Z0-9._-]+$/.test(rawUpi)) {
+        showToast('Enter a valid UPI ID (e.g., business@okaxis) or leave blank.', 'error');
+        return;
+      }
+      const nextLogoDataUrl = ui.resetLogoRequested
+        ? ''
+        : (ui.pendingLogoDataUrl || data.appConfig.logoDataUrl || '');
       data.appConfig = {
         ...data.appConfig,
         brandName: String(fd.get('brandName') || 'Progy').trim(),
+        logoUrl: ui.resetLogoRequested ? '' : rawLogoUrl,
+        logoDataUrl: nextLogoDataUrl,
+        merchantUpiId: rawUpi,
+        merchantPayeeName: String(fd.get('merchantPayeeName') || '').trim(),
+        upiEnabled: fd.get('upiEnabled') === 'on',
+        cardEnabled: fd.get('cardEnabled') === 'on',
+        codEnabled: fd.get('codEnabled') === 'on',
+        paymentGatewayNote: String(fd.get('paymentGatewayNote') || '').trim(),
         deliveryFee: Number(fd.get('deliveryFee') || 29),
         packagingFee: Number(fd.get('packagingFee') || 10),
         freeDeliveryThreshold: Number(fd.get('freeDeliveryThreshold') || 499),
         gstPercent: Number(fd.get('gstPercent') || 5),
         onDemandMaxKm: Number(fd.get('onDemandMaxKm') || 3.5),
+        supportPhone: String(fd.get('supportPhone') || data.appConfig.supportPhone || '').trim(),
         announcementBanner: String(fd.get('announcementBanner') || '').trim(),
         refundPolicyText: String(fd.get('refundPolicyText') || REFUND_RULE).trim(),
       };
-      save(); showToast('Global configuration saved!', 'success'); render();
+      ui.pendingLogoDataUrl = null;
+      ui.resetLogoRequested = false;
+      save(); showToast('Brand, logo & payment settings saved!', 'success'); render();
     } else if (f.id === 'addr-form') {
       const addr = { id: 'addr_' + Date.now(), label: fd.get('label') || 'Saved Address', street: fd.get('street'), landmark: fd.get('landmark'), area: fd.get('area'), pinCode: fd.get('pinCode') };
       data.addresses.push(addr); ui.selectedAddressId = addr.id; ui.modal = null; save(); showToast('Address saved', 'success'); render();

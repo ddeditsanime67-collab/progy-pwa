@@ -111,8 +111,36 @@ data class AppConfigDoc(
   val supportEmail: String = "support@progy.in",
   val supportPhone: String = "",
   val refundPolicyText: String = "Strict proof-based refunds only: spilled food, missing items, damaged packaging, spoilage, or excessive oiliness require photo proof and manual owner approval.",
+  val latestApkVersionCode: Long = 1L,
+  val latestApkVersionName: String = "1.0",
+  val apkDownloadUrl: String = "https://progy-pwa-web-pwa.vercel.app/progy-android.apk",
+  val updateNotes: String = "",
+  val forceUpdate: Boolean = false,
+  val appLogoUrl: String = "",
+  val appLogoBase64: String = "",
+  val merchantUpiId: String = "",
+  val merchantPayeeName: String = "",
+  val upiEnabled: Boolean = true,
+  val cardEnabled: Boolean = true,
+  val codEnabled: Boolean = true,
+  val paymentGatewayNote: String = "",
   val updatedAt: Timestamp? = null,
-)
+) {
+  val enabledPaymentMethods: List<String>
+    get() = buildList {
+      if (upiEnabled) add("UPI")
+      if (cardEnabled) add("Card")
+      if (codEnabled) add("Cash on Delivery")
+    }.ifEmpty { listOf("Cash on Delivery") }
+
+  fun upiDeepLink(amountRupees: Long): String? {
+    val pa = merchantUpiId.trim()
+    if (pa.isEmpty() || !pa.contains("@")) return null
+    val pn = java.net.URLEncoder.encode(merchantPayeeName.ifBlank { appBrandName }.trim(), "UTF-8")
+    val safePa = java.net.URLEncoder.encode(pa, "UTF-8")
+    return "upi://pay?pa=$safePa&pn=$pn&am=$amountRupees&cu=INR"
+  }
+}
 
 @Keep
 @IgnoreExtraProperties

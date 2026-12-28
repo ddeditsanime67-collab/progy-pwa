@@ -51,19 +51,69 @@ fun copyTextToClipboard(context: Context, label: String, text: String) {
   cm?.setPrimaryClip(ClipData.newPlainText(label, text))
 }
 
+val LocalBrandName = compositionLocalOf { "Progy" }
+val LocalBrandLogoBase64 = compositionLocalOf { "" }
+val LocalBrandLogoUrl = compositionLocalOf { "" }
+
 @Composable
 fun NavaratnaBrandMark(
   size: Dp = 36.dp,
   modifier: Modifier = Modifier,
 ) {
-  Image(
-    painter = painterResource(id = R.drawable.ic_navaratna_mark_1797942843044),
-    contentDescription = "Progy logo",
-    contentScale = ContentScale.Crop,
-    modifier = modifier
-      .size(size)
-      .clip(RoundedCornerShape(10.dp)),
-  )
+  val brandName = LocalBrandName.current
+  val logoBase64 = LocalBrandLogoBase64.current
+  val logoUrl = LocalBrandLogoUrl.current
+  var customBitmap by remember(logoBase64, logoUrl) { mutableStateOf<Bitmap?>(null) }
+
+  LaunchedEffect(logoBase64, logoUrl) {
+    customBitmap = withContext(Dispatchers.IO) {
+      val fromBase64 = if (logoBase64.isNotBlank()) {
+        runCatching {
+          val pure = logoBase64.substringAfter("base64,", logoBase64)
+          val bytes = android.util.Base64.decode(pure, android.util.Base64.DEFAULT)
+          BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        }.getOrNull()
+      } else null
+      if (fromBase64 != null) return@withContext fromBase64
+      if (logoUrl.startsWith("https://", ignoreCase = true)) {
+        runCatching {
+          val conn = (java.net.URL(logoUrl).openConnection() as java.net.HttpURLConnection).apply {
+            connectTimeout = 4000
+            readTimeout = 4000
+            doInput = true
+          }
+          try {
+            if (conn.responseCode in 200..299) {
+              conn.inputStream.use { BitmapFactory.decodeStream(it) }
+            } else null
+          } finally {
+            conn.disconnect()
+          }
+        }.getOrNull()
+      } else null
+    }
+  }
+
+  val bmp = customBitmap
+  if (bmp != null) {
+    Image(
+      bitmap = bmp.asImageBitmap(),
+      contentDescription = "$brandName logo",
+      contentScale = ContentScale.Crop,
+      modifier = modifier
+        .size(size)
+        .clip(RoundedCornerShape(10.dp)),
+    )
+  } else {
+    Image(
+      painter = painterResource(id = R.drawable.ic_navaratna_mark_1797942843044),
+      contentDescription = "$brandName logo",
+      contentScale = ContentScale.Crop,
+      modifier = modifier
+        .size(size)
+        .clip(RoundedCornerShape(10.dp)),
+    )
+  }
 }
 
 @Composable

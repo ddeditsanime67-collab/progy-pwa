@@ -1,0 +1,9 @@
+{
+  "webVersion": "2026.12.28-v9",
+  "apkVersionCode": 1,
+  "apkVersionName": "1.0",
+  "apkUrl": "https://progy-pwa-web-pwa.vercel.app/progy-android.apk",
+  "releaseNotes": "New Obsidian Black & Emerald Green theme, Owner-editable brand name & logo, and safe public UPI/payment method settings.",
+  "mandatory": false,
+  "updatedAt": "2026-12-28"
+}

@@ -1046,6 +1046,96 @@ test('jobApplications require FSSAI photo, contract photo, 50% cashback consent,
   await assertSucceeds(ownerDb.doc('jobApplications/ja_valid').delete());
 });
 
+test('appConfig APK update notice requires owner and strict HTTPS URL', async () => {
+  const ownerDb = testEnv.authenticatedContext('owner1', { email: OWNER_EMAIL, email_verified: true }).firestore();
+  const custDb = testEnv.authenticatedContext('cust1', { email: 'cust1@example.com', email_verified: true }).firestore();
+  const now = pastDate();
+
+  const baseConfig = {
+    appBrandName: 'Progy',
+    announcementBanner: 'New update live!',
+    multiBranchEnabled: true,
+    defaultDeliveryFee: 29,
+    freeDeliveryThreshold: 499,
+    gstPercent: 5,
+    onDemandMaxKm: 3.5,
+    supportEmail: 'support@progy.in',
+    supportPhone: '+91 98000 00001',
+    refundPolicyText: 'Strict proof-based refunds only.',
+    latestApkVersionCode: 2,
+    latestApkVersionName: '1.1',
+    apkDownloadUrl: 'https://progy-pwa-web-pwa.vercel.app/progy-android.apk',
+    updateNotes: 'Bug fixes and auto-update alerts.',
+    forceUpdate: false,
+    updatedAt: now,
+  };
+
+  // Non-owner cannot publish an update notice
+  await assertFails(custDb.doc('appConfig/global').set(baseConfig));
+
+  // Reject non-HTTPS APK URL even from Owner
+  await assertFails(
+    ownerDb.doc('appConfig/global').set({
+      ...baseConfig,
+      apkDownloadUrl: 'http://evil.example.com/fake.apk',
+    })
+  );
+
+  // Reject invalid version code (< 1)
+  await assertFails(
+    ownerDb.doc('appConfig/global').set({
+      ...baseConfig,
+      latestApkVersionCode: 0,
+    })
+  );
+
+  // Valid HTTPS update notice succeeds for Owner and is readable by signed-in customer
+  await assertSucceeds(ownerDb.doc('appConfig/global').set(baseConfig));
+  await assertSucceeds(custDb.doc('appConfig/global').get());
+});
+
+test('appConfig editable brand logo and safe payment config reject unsafe URLs, bad UPI, and secret keys', async () => {
+  const ownerDb = testEnv.authenticatedContext('owner1', { email: OWNER_EMAIL, email_verified: true }).firestore();
+  const custDb = testEnv.authenticatedContext('cust1', { email: 'cust1@example.com', email_verified: true }).firestore();
+  const now = pastDate();
+
+  const brandAndPay = {
+    appBrandName: 'EmeraldEats',
+    announcementBanner: 'New green & black look!',
+    multiBranchEnabled: true,
+    defaultDeliveryFee: 29,
+    freeDeliveryThreshold: 499,
+    gstPercent: 5,
+    onDemandMaxKm: 3.5,
+    supportEmail: 'support@progy.in',
+    supportPhone: '+91 98000 00001',
+    refundPolicyText: 'Strict proof-based refunds only.',
+    appLogoUrl: 'https://progy-pwa-web-pwa.vercel.app/assets/logo.jpg',
+    appLogoBase64: '',
+    merchantUpiId: 'emeraldeats@okaxis',
+    merchantPayeeName: 'EmeraldEats HQ',
+    upiEnabled: true,
+    cardEnabled: true,
+    codEnabled: true,
+    paymentGatewayNote: 'Direct UPI or Cash on Delivery',
+    updatedAt: now,
+  };
+
+  // Reject non-HTTPS logo URL
+  await assertFails(ownerDb.doc('appConfig/global').set({ ...brandAndPay, appLogoUrl: 'javascript:alert(1)' }));
+  // Reject malformed UPI ID
+  await assertFails(ownerDb.doc('appConfig/global').set({ ...brandAndPay, merchantUpiId: 'not-a-upi-id' }));
+  // Reject unknown secret fields (e.g. razorpaySecret)
+  await assertFails(ownerDb.doc('appConfig/global').set({ ...brandAndPay, razorpaySecret: 'sk_live_forbidden' }));
+  // Non-owner cannot change brand or UPI
+  await assertFails(custDb.doc('appConfig/global').set(brandAndPay));
+  // Valid Owner write succeeds and customer can read
+  await assertSucceeds(ownerDb.doc('appConfig/global').set(brandAndPay));
+  await assertSucceeds(custDb.doc('appConfig/global').get());
+});
+
+
+
 
 
 

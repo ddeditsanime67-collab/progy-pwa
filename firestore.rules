@@ -168,6 +168,19 @@ service cloud.firestore {
         && data.supportEmail is string && data.supportEmail.size() <= 160
         && data.supportPhone is string && data.supportPhone.size() <= 24
         && data.refundPolicyText is string && data.refundPolicyText.size() <= 500
+        && (!('latestApkVersionCode' in data) || (data.latestApkVersionCode is int && data.latestApkVersionCode >= 1 && data.latestApkVersionCode <= 100000))
+        && (!('latestApkVersionName' in data) || (data.latestApkVersionName is string && data.latestApkVersionName.size() <= 32))
+        && (!('apkDownloadUrl' in data) || (data.apkDownloadUrl is string && data.apkDownloadUrl.size() <= 300 && data.apkDownloadUrl.matches('^https://.*')))
+        && (!('updateNotes' in data) || (data.updateNotes is string && data.updateNotes.size() <= 400))
+        && (!('forceUpdate' in data) || data.forceUpdate is bool)
+        && (!('appLogoUrl' in data) || (data.appLogoUrl is string && data.appLogoUrl.size() <= 300 && (data.appLogoUrl == '' || data.appLogoUrl.matches('^https://.*'))))
+        && (!('appLogoBase64' in data) || (data.appLogoBase64 is string && data.appLogoBase64.size() <= 160000))
+        && (!('merchantUpiId' in data) || (data.merchantUpiId is string && data.merchantUpiId.size() <= 100 && (data.merchantUpiId == '' || data.merchantUpiId.matches('^[a-zA-Z0-9._-]+@[a-zA-Z0-9._-]+$'))))
+        && (!('merchantPayeeName' in data) || (data.merchantPayeeName is string && data.merchantPayeeName.size() <= 80))
+        && (!('upiEnabled' in data) || data.upiEnabled is bool)
+        && (!('cardEnabled' in data) || data.cardEnabled is bool)
+        && (!('codEnabled' in data) || data.codEnabled is bool)
+        && (!('paymentGatewayNote' in data) || (data.paymentGatewayNote is string && data.paymentGatewayNote.size() <= 200))
         && isValidTimestamp(data.updatedAt);
     }
 
@@ -742,7 +755,7 @@ service cloud.firestore {
       allow create, update: if isOwner()
         && isValidId(configId)
         && incoming().keys().hasAll(['appBrandName', 'announcementBanner', 'multiBranchEnabled', 'defaultDeliveryFee', 'freeDeliveryThreshold', 'gstPercent', 'onDemandMaxKm', 'supportEmail', 'supportPhone', 'refundPolicyText', 'updatedAt'])
-        && incoming().keys().hasOnly(['appBrandName', 'announcementBanner', 'multiBranchEnabled', 'defaultDeliveryFee', 'freeDeliveryThreshold', 'gstPercent', 'onDemandMaxKm', 'supportEmail', 'supportPhone', 'refundPolicyText', 'updatedAt'])
+        && incoming().keys().hasOnly(['appBrandName', 'announcementBanner', 'multiBranchEnabled', 'defaultDeliveryFee', 'freeDeliveryThreshold', 'gstPercent', 'onDemandMaxKm', 'supportEmail', 'supportPhone', 'refundPolicyText', 'latestApkVersionCode', 'latestApkVersionName', 'apkDownloadUrl', 'updateNotes', 'forceUpdate', 'appLogoUrl', 'appLogoBase64', 'merchantUpiId', 'merchantPayeeName', 'upiEnabled', 'cardEnabled', 'codEnabled', 'paymentGatewayNote', 'updatedAt'])
         && isValidAppConfig(incoming());
 
       allow delete: if isOwner() && isValidId(configId);

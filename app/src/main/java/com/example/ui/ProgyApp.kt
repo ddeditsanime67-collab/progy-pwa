@@ -6,11 +6,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.BuildConfig
 import com.example.auth.GoogleAuthHelper
 import com.example.data.*
 import com.example.i18n.*
@@ -53,6 +56,25 @@ fun ProgyApp() {
   }
 
   var emailVerifiedTick by remember { mutableIntStateOf(0) }
+  var rootRemoteUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
+  var rootUpdateDismissed by remember { mutableStateOf(false) }
+
+  LaunchedEffect(Unit) {
+    val fetched = UpdateChecker.fetchRemoteUpdate()
+    if (fetched != null && fetched.versionCode > BuildConfig.VERSION_CODE) {
+      rootRemoteUpdate = fetched
+    }
+  }
+
+  if (currentUser == null && rootRemoteUpdate != null && (!rootUpdateDismissed || rootRemoteUpdate?.mandatory == true)) {
+    rootRemoteUpdate?.let { upd ->
+      AppUpdateDialog(
+        update = upd,
+        onDownload = { UpdateChecker.openDownloadUrl(context, upd.downloadUrl) },
+        onDismiss = { rootUpdateDismissed = true },
+      )
+    }
+  }
 
   CompositionLocalProvider(
     LocalAppLanguage provides selectedLanguage,
@@ -93,6 +115,63 @@ fun ProgyApp() {
       }
     }
   }
+}
+
+@Composable
+fun AppUpdateDialog(
+  update: AppUpdateInfo,
+  onDownload: () -> Unit,
+  onDismiss: () -> Unit,
+) {
+  AlertDialog(
+    onDismissRequest = { if (!update.mandatory) onDismiss() },
+    title = {
+      Text(
+        text = if (update.mandatory) "Required Update — v${update.versionName}" else "Update Available — v${update.versionName}",
+        fontWeight = FontWeight.Bold,
+      )
+    },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+          text = "A newer version of Progy (v${update.versionName}, build ${update.versionCode}) is ready to install.",
+          style = MaterialTheme.typography.bodyMedium,
+        )
+        if (update.releaseNotes.isNotBlank()) {
+          Text(
+            text = update.releaseNotes,
+            style = MaterialTheme.typography.bodySmall,
+            color = com.example.ui.theme.Slate600,
+          )
+        }
+        Text(
+          text = "Current: v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE}) • Source: ${update.source}",
+          style = MaterialTheme.typography.labelSmall,
+          color = com.example.ui.theme.Slate500,
+        )
+      }
+    },
+    confirmButton = {
+      Button(
+        onClick = onDownload,
+        modifier = Modifier.heightIn(min = 48.dp).testTag("update_download_button"),
+      ) {
+        Text("Download Update", fontWeight = FontWeight.Bold)
+      }
+    },
+    dismissButton = if (update.mandatory) {
+      null
+    } else {
+      {
+        TextButton(
+          onClick = onDismiss,
+          modifier = Modifier.heightIn(min = 48.dp).testTag("update_later_button"),
+        ) {
+          Text("Later")
+        }
+      }
+    },
+  )
 }
 
 @Composable
@@ -210,8 +289,19 @@ private fun AuthenticatedProgyShell(
 
   val profileState by vm.userProfile.collectAsStateWithLifecycle()
   val staffOffer by vm.myStaffOffer.collectAsStateWithLifecycle()
+  val appConfig by vm.appConfig.collectAsStateWithLifecycle()
   val busy by vm.busy.collectAsStateWithLifecycle()
   val snackbarHostState = remember { SnackbarHostState() }
+  var remoteUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
+  var updateDismissed by remember { mutableStateOf(false) }
+
+  LaunchedEffect(Unit) {
+    remoteUpdate = UpdateChecker.fetchRemoteUpdate()
+  }
+
+  val pendingUpdate = remember(remoteUpdate, appConfig) {
+    UpdateChecker.resolveBestUpdate(BuildConfig.VERSION_CODE, remoteUpdate, appConfig)
+  }
 
   val toggleLanguage: () -> Unit = {
     val next = if (selectedLanguage == AppLanguage.EN) AppLanguage.OR else AppLanguage.EN
@@ -248,9 +338,25 @@ private fun AuthenticatedProgyShell(
   }
   var showSettings by remember { mutableStateOf(false) }
 
+  if (pendingUpdate != null && (!updateDismissed || pendingUpdate.mandatory)) {
+    AppUpdateDialog(
+      update = pendingUpdate,
+      onDownload = {
+        val opened = UpdateChecker.openDownloadUrl(context, pendingUpdate.downloadUrl)
+        if (!opened) {
+          vm.toast("Could not open download link. Visit progy-pwa-web-pwa.vercel.app")
+        }
+      },
+      onDismiss = { updateDismissed = true },
+    )
+  }
+
   CompositionLocalProvider(
     LocalLanguageSwitcher provides selectLanguageAndSync,
     LocalOpenSettings provides { showSettings = true },
+    com.example.ui.components.LocalBrandName provides appConfig.appBrandName.ifBlank { "Progy" },
+    com.example.ui.components.LocalBrandLogoBase64 provides appConfig.appLogoBase64,
+    com.example.ui.components.LocalBrandLogoUrl provides appConfig.appLogoUrl,
   ) {
     Box(modifier = Modifier.fillMaxSize()) {
       when (val state = profileState) {

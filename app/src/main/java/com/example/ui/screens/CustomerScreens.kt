@@ -894,7 +894,11 @@ private fun CheckoutSheetContent(
 ) {
   val s = com.example.i18n.LocalProgyStrings.current
   var phone by remember { mutableStateOf(defaultPhone) }
-  var paymentMethod by remember { mutableStateOf(ProgyContracts.paymentMethods.first()) }
+  val enabledMethods = remember(appConfig.upiEnabled, appConfig.cardEnabled, appConfig.codEnabled) {
+    appConfig.enabledPaymentMethods
+  }
+  var paymentMethod by remember(enabledMethods) { mutableStateOf(enabledMethods.first()) }
+  val checkoutCtx = LocalContext.current
 
   val subtotal = cart.sumOf { it.item.price * it.quantity }
   val deliveryFee = if (subtotal >= appConfig.freeDeliveryThreshold || subtotal == 0L) 0L else appConfig.defaultDeliveryFee
@@ -965,7 +969,7 @@ private fun CheckoutSheetContent(
 
     OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Contact Phone") }, singleLine = true, modifier = Modifier.fillMaxWidth())
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-      ProgyContracts.paymentMethods.forEach { m ->
+      enabledMethods.forEach { m ->
         FilterChip(selected = paymentMethod == m, onClick = { paymentMethod = m }, label = { Text(m) })
       }
     }
@@ -982,6 +986,47 @@ private fun CheckoutSheetContent(
           )
         }
       }
+      val upiLink = appConfig.upiDeepLink(total)
+      if (appConfig.merchantUpiId.isNotBlank()) {
+        Surface(
+          color = Saffron50,
+          shape = RoundedCornerShape(12.dp),
+          border = BorderStroke(1.dp, Saffron100),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text("UPI: ${appConfig.merchantUpiId}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = Slate900)
+              TextButton(
+                onClick = { copyTextToClipboard(checkoutCtx, "Merchant UPI", appConfig.merchantUpiId) },
+                modifier = Modifier.heightIn(min = 48.dp),
+              ) { Text("Copy") }
+            }
+            if (upiLink != null) {
+              Button(
+                onClick = {
+                  runCatching {
+                    val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(upiLink)).apply {
+                      addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    checkoutCtx.startActivity(intent)
+                  }
+                },
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+              ) {
+                Text("Pay ₹$total via $selectedUpiApp", fontWeight = FontWeight.Bold)
+              }
+            }
+          }
+        }
+      }
+    }
+    if (appConfig.paymentGatewayNote.isNotBlank()) {
+      Text(appConfig.paymentGatewayNote, style = MaterialTheme.typography.labelSmall, color = Slate600)
     }
     HorizontalDivider()
     // Fee Transparency Trust Badge Card

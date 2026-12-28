@@ -1,4 +1,4 @@
-const CACHE_NAME = 'progy-pwa-v7';
+const CACHE_NAME = 'progy-pwa-v9';
 const ASSETS = [
   './',
   './index.html',
@@ -17,8 +17,16 @@ const ASSETS = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting())
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)).then(() => {
+      if (!self.registration.active) return self.skipWaiting();
+    })
   );
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener('activate', (event) => {
@@ -30,11 +38,11 @@ self.addEventListener('activate', (event) => {
 });
 
 // Network-first for HTML/JS/CSS so auth & UI updates appear immediately;
-// stale-while-revalidate for images; skip API calls, firebase-config.js, & APK downloads.
+// stale-while-revalidate for images; skip API calls, version.json, firebase-config.js, & APK downloads.
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = event.request.url.toLowerCase();
-  if (url.includes('/api/') || url.includes('firebase-config.js') || url.endsWith('.apk')) return;
+  if (url.includes('/api/') || url.includes('version.json') || url.includes('firebase-config.js') || url.endsWith('.apk')) return;
 
   const isShell = event.request.mode === 'navigate'
     || url.endsWith('.html')

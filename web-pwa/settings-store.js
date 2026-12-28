@@ -416,7 +416,7 @@
       document.documentElement.setAttribute('dir', state.language === 'ur' ? 'rtl' : 'ltr');
     }
     const metaTheme = document.querySelector('meta[name="theme-color"]');
-    if (metaTheme) metaTheme.setAttribute('content', t === 'dark' ? '#0F172A' : '#EA580C');
+    if (metaTheme) metaTheme.setAttribute('content', t === 'dark' ? '#090D0B' : '#047857');
   }
 
   function emit() {
