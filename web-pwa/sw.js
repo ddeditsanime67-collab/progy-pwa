@@ -1,4 +1,4 @@
-const CACHE_NAME = 'progy-pwa-v9';
+const CACHE_NAME = 'progy-pwa-v10';
 const ASSETS = [
   './',
   './index.html',

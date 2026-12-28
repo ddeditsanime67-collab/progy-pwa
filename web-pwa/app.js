@@ -5,7 +5,7 @@
   const AUTH_SESSION_KEY = 'progy_auth_session_v1';
   const ALLOWED_UPLOAD_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'];
   const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB
-  const APP_WEB_VERSION = '2026.12.28-v8';
+  const APP_WEB_VERSION = '2026.12.28-v10';
   const VERSION_MANIFEST_URL = './version.json';
   const APK_FILE = './progy-android.apk';
   const APK_FILENAME = 'Progy.apk';
@@ -715,7 +715,163 @@
   }
 
   let _fbAuthInstance = null;
+  let _fbDbInstance = null;
+  let _fbConfigUnsub = null;
+  let _cloudSyncState = 'idle'; // idle | live | error | local
+  let _cloudSyncError = '';
   let _fbInitAttempted = false;
+
+  function applyRemoteAppConfig(remote) {
+    if (!remote || typeof remote !== 'object') return;
+    const rawLogoB64 = typeof remote.appLogoBase64 === 'string' ? remote.appLogoBase64.trim() : '';
+    const logoDataUrl = rawLogoB64
+      ? (rawLogoB64.startsWith('data:image/') ? rawLogoB64 : `data:image/jpeg;base64,${rawLogoB64}`)
+      : '';
+    data.appConfig = {
+      ...data.appConfig,
+      brandName: typeof remote.appBrandName === 'string' && remote.appBrandName.trim() ? remote.appBrandName.trim() : (data.appConfig.brandName || 'Progy'),
+      logoUrl: typeof remote.appLogoUrl === 'string' ? remote.appLogoUrl.trim() : (data.appConfig.logoUrl || ''),
+      logoDataUrl,
+      announcementBanner: typeof remote.announcementBanner === 'string' ? remote.announcementBanner : (data.appConfig.announcementBanner || ''),
+      deliveryFee: Number.isFinite(Number(remote.defaultDeliveryFee)) ? Number(remote.defaultDeliveryFee) : data.appConfig.deliveryFee,
+      freeDeliveryThreshold: Number.isFinite(Number(remote.freeDeliveryThreshold)) ? Number(remote.freeDeliveryThreshold) : data.appConfig.freeDeliveryThreshold,
+      gstPercent: Number.isFinite(Number(remote.gstPercent)) ? Number(remote.gstPercent) : data.appConfig.gstPercent,
+      onDemandMaxKm: Number.isFinite(Number(remote.onDemandMaxKm)) ? Number(remote.onDemandMaxKm) : data.appConfig.onDemandMaxKm,
+      supportEmail: typeof remote.supportEmail === 'string' ? remote.supportEmail : data.appConfig.supportEmail,
+      supportPhone: typeof remote.supportPhone === 'string' ? remote.supportPhone : data.appConfig.supportPhone,
+      refundPolicyText: typeof remote.refundPolicyText === 'string' && remote.refundPolicyText.trim() ? remote.refundPolicyText : data.appConfig.refundPolicyText,
+      merchantUpiId: typeof remote.merchantUpiId === 'string' ? remote.merchantUpiId : '',
+      merchantPayeeName: typeof remote.merchantPayeeName === 'string' ? remote.merchantPayeeName : '',
+      upiEnabled: typeof remote.upiEnabled === 'boolean' ? remote.upiEnabled : true,
+      cardEnabled: typeof remote.cardEnabled === 'boolean' ? remote.cardEnabled : true,
+      codEnabled: typeof remote.codEnabled === 'boolean' ? remote.codEnabled : true,
+      paymentGatewayNote: typeof remote.paymentGatewayNote === 'string' ? remote.paymentGatewayNote : '',
+    };
+    if (typeof remote.multiBranchEnabled === 'boolean') {
+      S.update({ multiBranchEnabled: remote.multiBranchEnabled });
+    }
+    save();
+    render();
+  }
+
+  function startCloudConfigSync() {
+    const auth = AuthService.getFirebaseAuth();
+    const db = AuthService.getFirestoreDb();
+    if (!auth || !db) {
+      _cloudSyncState = 'local';
+      return;
+    }
+    if (typeof auth.onAuthStateChanged !== 'function') return;
+    auth.onAuthStateChanged((user) => {
+      if (_fbConfigUnsub) { _fbConfigUnsub(); _fbConfigUnsub = null; }
+      if (!user) {
+        _cloudSyncState = 'idle';
+        _cloudSyncError = '';
+        return;
+      }
+      try {
+        _fbConfigUnsub = db.collection('appConfig').doc('global').onSnapshot(
+          (snap) => {
+            _cloudSyncState = 'live';
+            _cloudSyncError = '';
+            if (snap && snap.exists) {
+              applyRemoteAppConfig(snap.data());
+            } else {
+              render();
+            }
+          },
+          (err) => {
+            _cloudSyncState = 'error';
+            _cloudSyncError = err?.message || 'Permission denied reading cloud settings.';
+            console.warn('[PROGY_CLOUD_SYNC_READ]', _cloudSyncError);
+            render();
+          }
+        );
+      } catch (err) {
+        _cloudSyncState = 'error';
+        _cloudSyncError = err?.message || 'Cloud sync unavailable.';
+      }
+    });
+  }
+
+  async function saveCloudAppConfig(cfgObj) {
+    const auth = AuthService.getFirebaseAuth();
+    const db = AuthService.getFirestoreDb();
+    if (!auth || !db) return { ok: false, reason: 'Firebase Firestore is not configured.' };
+    if (!auth.currentUser) {
+      return { ok: false, reason: 'Sign in with your Owner Firebase account to sync across all sites.' };
+    }
+    const pureB64 = cfgObj.logoDataUrl
+      ? String(cfgObj.logoDataUrl).replace(/^data:image\/[a-zA-Z+]+;base64,/, '').slice(0, 158000)
+      : '';
+    const payload = {
+      appBrandName: String(cfgObj.brandName || 'Progy').trim().slice(0, 60) || 'Progy',
+      announcementBanner: String(cfgObj.announcementBanner || '').trim().slice(0, 240),
+      multiBranchEnabled: Boolean(S.get().multiBranchEnabled),
+      defaultDeliveryFee: Math.max(0, Math.min(2000, Math.round(Number(cfgObj.deliveryFee ?? 29)))),
+      freeDeliveryThreshold: Math.max(0, Math.min(50000, Math.round(Number(cfgObj.freeDeliveryThreshold ?? 499)))),
+      gstPercent: Math.max(0, Math.min(40, Math.round(Number(cfgObj.gstPercent ?? 5)))),
+      onDemandMaxKm: Math.max(0.5, Math.min(100, Number(cfgObj.onDemandMaxKm ?? 3.5))),
+      supportEmail: String(cfgObj.supportEmail || SUPPORT_EMAIL).trim().slice(0, 160),
+      supportPhone: String(cfgObj.supportPhone || '').trim().slice(0, 24),
+      refundPolicyText: String(cfgObj.refundPolicyText || REFUND_RULE).trim().slice(0, 500),
+      appLogoUrl: cfgObj.logoUrl && /^https:\/\//i.test(cfgObj.logoUrl) ? cfgObj.logoUrl.trim().slice(0, 300) : '',
+      appLogoBase64: pureB64,
+      merchantUpiId: String(cfgObj.merchantUpiId || '').trim().slice(0, 100),
+      merchantPayeeName: String(cfgObj.merchantPayeeName || '').trim().slice(0, 80),
+      upiEnabled: Boolean(cfgObj.upiEnabled !== false),
+      cardEnabled: Boolean(cfgObj.cardEnabled !== false),
+      codEnabled: Boolean(cfgObj.codEnabled !== false),
+      paymentGatewayNote: String(cfgObj.paymentGatewayNote || '').trim().slice(0, 200),
+      updatedAt: window.firebase.firestore.FieldValue.serverTimestamp(),
+    };
+    try {
+      await db.collection('appConfig').doc('global').set(payload, { merge: true });
+      _cloudSyncState = 'live';
+      _cloudSyncError = '';
+      return { ok: true };
+    } catch (err) {
+      const msg = err?.code === 'permission-denied'
+        ? 'Cloud save blocked: deploy firestore.rules to Firebase project ' + (window.PROGY_FIREBASE_CONFIG?.projectId || '') + ' and sign in with Owner account.'
+        : (err?.message || 'Failed to sync settings to Cloud Firestore.');
+      _cloudSyncState = 'error';
+      _cloudSyncError = msg;
+      return { ok: false, reason: msg };
+    }
+  }
+
+  function compressLogoToDataUrl(file, maxDim = 192, quality = 0.78) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Could not read file.'));
+      reader.onload = () => {
+        if (typeof Image === 'undefined' || typeof document === 'undefined' || !document.createElement) {
+          resolve(String(reader.result || '').slice(0, 150000));
+          return;
+        }
+        const img = new Image();
+        img.onerror = () => resolve(String(reader.result || '').slice(0, 150000));
+        img.onload = () => {
+          try {
+            const scale = Math.min(maxDim / img.width, maxDim / img.height, 1);
+            const w = Math.max(1, Math.round(img.width * scale));
+            const h = Math.max(1, Math.round(img.height * scale));
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx2 = canvas.getContext('2d');
+            if (!ctx2) { resolve(String(reader.result || '').slice(0, 150000)); return; }
+            ctx2.drawImage(img, 0, 0, w, h);
+            resolve(canvas.toDataURL('image/jpeg', quality));
+          } catch {
+            resolve(String(reader.result || '').slice(0, 150000));
+          }
+        };
+        img.src = String(reader.result || '');
+      };
+      reader.readAsDataURL(file);
+    });
+  }
   function mapFirebaseAuthError(err) {
     const code = err?.code || '';
     if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
@@ -770,6 +926,18 @@
         return _fbAuthInstance;
       } catch (err) {
         console.warn('[PROGY_FIREBASE_INIT]', err?.message || err);
+        return null;
+      }
+    },
+    getFirestoreDb() {
+      if (_fbDbInstance) return _fbDbInstance;
+      const auth = this.getFirebaseAuth();
+      if (!auth || typeof window.firebase === 'undefined' || !window.firebase.firestore) return null;
+      try {
+        _fbDbInstance = window.firebase.firestore();
+        return _fbDbInstance;
+      } catch (err) {
+        console.warn('[PROGY_FIRESTORE_INIT]', err?.message || err);
         return null;
       }
     },
@@ -1317,6 +1485,7 @@
       if (!document.hidden) checkForWebUpdates(false);
     });
   }
+  startCloudConfigSync();
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     ui.deferredPrompt = e;
@@ -2991,7 +3160,17 @@
       </div>
 
       <form class="card stack" id="owner-config-form">
-        <h3>🛠 Brand, Logo &amp; Global Settings (Owner Only)</h3>
+        <div class="row-between" style="flex-wrap:wrap;gap:8px;align-items:center;">
+          <h3 style="margin:0;">🛠 Brand, Logo &amp; Global Settings (Owner Only)</h3>
+          <span class="chip ${_cloudSyncState === 'live' ? 'emerald' : _cloudSyncState === 'error' ? 'crimson' : 'slate'}">
+            ${_cloudSyncState === 'live'
+              ? `● Live Cloud Sync (${esc(window.PROGY_FIREBASE_CONFIG?.projectId || 'Firestore')})`
+              : _cloudSyncState === 'error'
+                ? '⚠ Cloud Sync Error'
+                : '○ Local Browser Only'}
+          </span>
+        </div>
+        ${_cloudSyncError ? `<div class="callout crimson small">${esc(_cloudSyncError)}</div>` : ''}
         <div class="row" style="gap:12px;align-items:center;flex-wrap:wrap;">
           <img src="${esc(ui.resetLogoRequested ? './assets/logo.jpg' : (ui.pendingLogoDataUrl || activeBrandLogo()))}" alt="Brand logo preview" style="width:54px;height:54px;border-radius:14px;object-fit:cover;border:2px solid var(--saffron);" />
           <div class="stack" style="gap:6px;flex:1 1 200px;">
@@ -4648,14 +4827,14 @@
       const err = validateUploadFile(f);
       if (err) { showToast(err, 'error'); e.target.value = ''; return; }
       if (!f.type.startsWith('image/')) { showToast('Please upload a PNG, JPG, or WEBP logo image.', 'error'); e.target.value = ''; return; }
-      const reader = new FileReader();
-      reader.onload = () => {
-        ui.pendingLogoDataUrl = reader.result;
+      compressLogoToDataUrl(f, 192, 0.78).then((dataUrl) => {
+        ui.pendingLogoDataUrl = dataUrl;
         ui.resetLogoRequested = false;
-        showToast('New logo preview ready! Click Save to apply.', 'success');
+        showToast('New logo ready (compressed for live sync)! Click Save to apply.', 'success');
         render();
-      };
-      reader.readAsDataURL(f);
+      }).catch(() => {
+        showToast('Could not process logo image.', 'error');
+      });
       return;
     }
     if (e.target.id === 'hub-post-banner') {
@@ -4779,7 +4958,15 @@
       };
       ui.pendingLogoDataUrl = null;
       ui.resetLogoRequested = false;
-      save(); showToast('Brand, logo & payment settings saved!', 'success'); render();
+      save(); render();
+      saveCloudAppConfig(data.appConfig).then((res) => {
+        if (res.ok) {
+          showToast('Saved & synced live to all open sites!', 'success');
+        } else {
+          showToast(`Saved locally only — ${res.reason}`, 'error');
+        }
+        render();
+      });
     } else if (f.id === 'addr-form') {
       const addr = { id: 'addr_' + Date.now(), label: fd.get('label') || 'Saved Address', street: fd.get('street'), landmark: fd.get('landmark'), area: fd.get('area'), pinCode: fd.get('pinCode') };
       data.addresses.push(addr); ui.selectedAddressId = addr.id; ui.modal = null; save(); showToast('Address saved', 'success'); render();

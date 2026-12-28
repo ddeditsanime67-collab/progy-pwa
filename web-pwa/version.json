@@ -1,9 +1,9 @@
 {
-  "webVersion": "2026.12.28-v9",
+  "webVersion": "2026.12.28-v10",
   "apkVersionCode": 1,
   "apkVersionName": "1.0",
   "apkUrl": "https://progy-pwa-web-pwa.vercel.app/progy-android.apk",
-  "releaseNotes": "New Obsidian Black & Emerald Green theme, Owner-editable brand name & logo, and safe public UPI/payment method settings.",
+  "releaseNotes": "Connected website to real-time Cloud Firestore sync so Owner updates (brand name, logo, fees, UPI/payment settings & banners) propagate across all browsers and devices.",
   "mandatory": false,
   "updatedAt": "2026-12-28"
 }
